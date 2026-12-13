@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>ВольтЛаб — электрические цепи</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23245ff7'/%3E%3Cpath d='M23 4 8 23h10l-2 13 16-21H21z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 40 40" width="38" height="38"><rect width="40" height="40" rx="11" fill="#215ffd"/><path d="M22.8 5a.9.9 0 0 1 1.5.8l-3.1 10.1H31a.8.8 0 0 1 .6 1.3L16.9 35a.8.8 0 0 1-1.4-.7l3-11H9a.8.8 0 0 1-.7-1.3Z" fill="#fff"/></svg><strong>ВольтЛаб</strong></div>
+ <i class="sep nameSep"></i>
+ <button id="title" title="Переименовать проект"><span></span><i data-icon="Pencil"></i></button>
+ <div class="spacer"></div>
+ <button id="examples" title="Примеры цепей"><i data-icon="BookOpen"></i><span>Примеры</span><i data-icon="ChevronDown"></i></button>
+ <button id="file" title="Открыть, сохранить или создать проект"><i data-icon="FolderOpen"></i></button>
+ <button id="settings" title="Настройки освещения" data-icon="Settings"></button>
+ <button id="help" title="Как работать в лаборатории"><i data-icon="CircleHelp"></i></button>
+ <i class="sep"></i>
+ <button id="flow" aria-pressed="false" title="Показать направление тока"><i data-icon="Activity"></i><span>Показать ток</span></button>
+ <button class="primary" id="run"><i data-icon="Play"></i>Запустить</button>
+</header>
+<div id="workspace">
+ <aside id="library">
+  <div class="section-title"><h2>Компоненты</h2><button title="Свернуть панель" id="collapse" data-icon="PanelLeftClose"></button></div>
+  <div id="catalog"></div>
+  <button id="clear"><i data-icon="Trash2"></i>Очистить поле</button>
+ </aside>
+ <main id="lab">
+  <div id="viewport"><canvas id="canvas" aria-label="Интерактивная 3D-сборка"></canvas>
+   <div id="markers"></div><svg id="guide"></svg><div id="empty" hidden><h2>Соберите свою цепь</h2>Выберите компонент в библиотеке</div>
+   <div class="float leftup actionbar">
+    <button id="expand" title="Компоненты" data-icon="PanelLeftOpen"></button>
+    <button id="undo" title="Отменить (Ctrl + Z)" data-icon="Undo2"></button>
+    <button id="redo" title="Повторить (Ctrl + Y)" data-icon="Redo2"></button>
+   </div>
+   <div class="float rightup actionbar">
+    <button id="walk" title="Ходьба вокруг стола (WASD)" data-icon="Footprints"></button>
+    <button id="labels" data-icon="Eye" title="Подписи компонентов"></button>
+    <button id="full" data-icon="Maximize" title="Во весь экран"></button>
+   </div>
+   <div class="float tools actionbar">
+    <button data-tool="select" data-icon="MousePointer2" title="Выбор и перемещение (V)"></button>
+    <button data-tool="pan" data-icon="Hand" title="Сдвинуть поле (H)"></button>
+    <button data-tool="wire" data-icon="Cable" title="Соединить проводом (C)"></button>
+    <i class="sep"></i>
+    <button id="rotate" data-icon="RotateCw" title="Повернуть деталь (R)"></button>
+    <button id="duplicate" data-icon="Copy" title="Копировать деталь (Ctrl + D)"></button>
+    <button id="remove" data-icon="Trash2" title="Удалить выбранное (Del)"></button>
+   </div>
+   <div class="float cam actionbar">
+    <button id="zoomIn" title="Приблизить" data-icon="Plus"></button>
+    <button id="zoomOut" title="Отдалить" data-icon="Minus"></button>
+    <div></div><button id="fit" title="Показать всю цепь" data-icon="Scan"></button>
+   </div>
+   <button id="axis" title="Вернуть исходный ракурс"><svg viewBox="-45 -45 90 90"></svg></button>
+   <div id="walkUI" hidden>
+    <button class="float" id="backTable"><i data-icon="LampDesk"></i>К сборке</button>
+    <div class="float" id="walkHint">W A S D · Ходьба &nbsp; / &nbsp; Тяните для обзора</div>
+    <div class="pad" aria-label="Ходьба">
+     <button data-dir="w" title="Вперёд" data-icon="ChevronUp"></button>
+     <button data-dir="a" title="Влево" data-icon="ChevronLeft"></button>
+     <button data-dir="s" title="Назад" data-icon="ChevronDown"></button>
+     <button data-dir="d" title="Вправо" data-icon="ChevronRight"></button>
+    </div>
+    <button id="viewTable" class="float" title="Встать у стола" data-icon="Focus"></button>
+   </div>
+   <section id="inspector" class="float" hidden></section>
+  </div>
+  <section id="paper" hidden></section>
+  <nav class="float tabs">
+   <button data-mode="3d" class="active"><i data-icon="Box"></i>3D-модель</button>
+   <button data-mode="scheme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"><circle cx="3" cy="12" r="2"/><circle cx="21" cy="12" r="2"/><path d="M5 12h3m8 0h3M8 8h8v8H8z"/></svg>Схема</button>
+   <button data-mode="reduced"><i data-icon="Layers"></i>Упрощение</button>
+  </nav>
+  <button id="readings" hidden class="float"></button>
+  <div id="toast" hidden role="status"></div>
+ </main>
+</div>
+<dialog id="modal"><div id="modalBody"></div></dialog>
+<input type="file" accept=".json,application/json" id="upload" hidden>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/rounded.js"></script>
+<script src="vendor/icons.js"></script>
+<script src="js/data.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/models.js"></script>
+<script src="assets/nature.js"></script>
+<script src="js/outdoors.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/diagram.js"></script>
+<script src="js/scope.js"></script>
+<script src="js/app.js"></script>
+</body></html>
