@@ -14,7 +14,7 @@ function notify(message,ms=3000){
 function showDialog(title,html){
   $('#modalBody').innerHTML='<div class="dialogTop"><h2>'+esc(title)+'</h2><button id="close" aria-label="Закрыть">'+icon('X')+'</button></div>'+html;
   $('#close').onclick=()=>modal.close();editor?.movement.clear();
-  if(!modal.open)modal.showModal()
+  if(!modal.open){modal.showModal();if(editor?.walking)mouseView.release()}
 }
 modal.onclick=e=>{if(e.target===modal)modal.close()};
 function download(content,ext,type){
@@ -379,8 +379,8 @@ $('#help').onclick=()=>showDialog('Как собрать цепь',
  '<p><b>Монтаж.</b> Начните с примера или создайте новую цепь через значок папки. Нажмите на компонент в библиотеке, затем перетащите деталь за корпус. На компьютере её также можно перетащить из библиотеки.</p>'+
  '<p><b>Провод.</b> Нажмите на клемму одной детали, затем на другую. Для подсветки всех клемм выберите инструмент «Провод». К одной клемме можно подвести несколько проводов. Пересечение проводов само по себе контакта не создаёт. Чтобы заменить соединение, в свойствах детали откройте «Подключения», нажмите «Перенести» и выберите другую клемму. Нажатие на фон отменяет перенос.</p>'+
  '<p><b>Свойства.</b> Выберите корпус детали, чтобы поменять номинал или состояние ключа. Для удаления выберите деталь или провод и нажмите на корзину. Чтобы переключить ключ, также можно дважды нажать на него.</p>'+
- '<p><b>Прогулка.</b> Нажмите на следы или используйте WASD. Клавиша E открывает охотничий лагерь, F отвечает за вход и выход из УАЗа, M открывает карту. Пробел в режиме охоты отвечает за выстрел, в машине включает тормоз. Клавиша R позволяет забрать трофей рядом с добычей. C меняет вид камеры в машине, H включает гудок, Q убирает или возвращает ружьё. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Для возврата нажмите «К сборке» или Esc. Время суток и ветер доступны по значку шестерёнки.</p>'+
- '<p><b>Обзор.</b> Тяните за фон, чтобы повернуть камеру. Используйте колесо мыши или два пальца для масштаба. Сдвиг поля доступен правой кнопкой мыши или инструментом с ладонью. Чтобы изогнуть провод, потяните за его середину.</p>'+
+ '<p><b>Прогулка.</b> Нажмите на следы или используйте WASD. Для обзора пешком и за рулём просто двигайте мышью. Клавиша V переключает обзор и свободный курсор. Клавиша E открывает охотничий лагерь, F отвечает за вход и выход из УАЗа, M открывает карту. Пробел в режиме охоты отвечает за выстрел, в машине включает тормоз. Клавиша R позволяет забрать трофей рядом с добычей. C меняет вид камеры в машине, H включает гудок, Q убирает или возвращает ружьё. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Esc освобождает курсор. Для возврата нажмите «К сборке» или ещё раз Esc. Время суток и ветер доступны по значку шестерёнки.</p>'+
+ '<p><b>Обзор при сборке.</b> Тяните за фон, чтобы повернуть камеру. Используйте колесо мыши или два пальца для масштаба. Сдвиг поля доступен правой кнопкой мыши или инструментом с ладонью. Чтобы изогнуть провод, потяните за его середину.</p>'+
  '<p><b>Диод.</b> В примере «Диод и направление тока» выберите диод и нажмите «Сменить полярность». Идеальный диод пропускает ток от анода к катоду без падения напряжения. Полоска на корпусе обозначает катод.</p>'+
  '<p><b>Направление тока.</b> Кнопка «Показать ток» запускает расчёт и показывает условное направление тока. Во внешней цепи он идёт от плюса к минусу. Чем больше ток в ветви, тем быстрее движутся маркеры. Их скорость условна. При нулевом или неопределённом токе маркеров нет.</p>'+
  '<p><b>Проверка.</b> Нажмите «Запустить». Таблица открывается нажатием на показания. Во вкладке «Упрощение» выберите шаг для просмотра его схемы. Буква S обозначает эквивалентный резистор.</p>'+
@@ -415,6 +415,88 @@ $('#fit').onclick=$('#axis').onclick=()=>editor.fit();
 $('#zoomIn').onclick=()=>editor.magnify(1.2);$('#zoomOut').onclick=()=>editor.magnify(1/1.2);
 all('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 all('[data-mode]').forEach(b=>b.onclick=()=>{if(mode!==b.dataset.mode)newMode(b.dataset.mode)});
+// The browser supplies unlimited relative mouse deltas when available. Without
+// pointer lock, keep no-button look working over the canvas inside the window.
+const mouseView=(()=>{
+  const button=$('#mouseView'),fine=matchMedia('(any-pointer: fine)');
+  const locked=()=>document.pointerLockElement===canvas;
+  let enabled=false,last=null,hadLock=false,unlockedAt=-Infinity;
+  function refresh(){
+    last=null;
+    document.body.classList.toggle('mouseLook',enabled);
+    document.body.classList.toggle('mouseLocked',locked()&&enabled);
+    button.querySelector('span').textContent=enabled?'Курсор':'Обзор';
+    const hint=enabled?'Освободить курсор (V)':'Вернуть обзор мышью (V)';
+    button.title=hint;button.setAttribute('aria-label',hint);
+    button.classList.toggle('resume',!enabled)
+  }
+  function release(){
+    last=null;hadLock=false;
+    if(locked())document.exitPointerLock()
+  }
+  function capture(){
+    last=null;
+    if(!enabled||modal.open||locked()||!canvas.requestPointerLock)return;
+    try{
+      // Older browsers return void. A denied request just leaves hover active.
+      canvas.requestPointerLock()?.catch(()=>{})
+    }catch{}
+  }
+  function set(on){
+    enabled=on;
+    refresh();
+    if(on)capture();else release()
+  }
+  function toggle(){if(editor.walking&&!modal.open){button.hidden=false;set(!enabled)}}
+  button.onclick=toggle;
+  document.addEventListener('pointerlockchange',()=>{
+    if(locked()){
+      if(!enabled||modal.open){release();return}
+      hadLock=true
+    }else{
+      if(hadLock){
+        // Native Escape unlocks before (or instead of) sending a key event.
+        enabled=false;unlockedAt=performance.now()
+      }
+      hadLock=false
+    }
+    refresh()
+  });
+  document.addEventListener('mousemove',e=>{
+    if(!enabled||modal.open||!locked())return;
+    if(e.movementX||e.movementY)editor.look(e.movementX,e.movementY)
+  });
+  canvas.addEventListener('mousedown',e=>{
+    if(enabled&&locked()&&!modal.open&&e.button===0)
+      editor.field.tap(canvas.clientWidth/2,canvas.clientHeight/2)
+  });
+  function hover(e){
+    if(locked()||modal.open)return;
+    if(button.hidden){button.hidden=false;enabled=true;refresh()}
+    if(!enabled)return;
+    if(last)editor.look(e.clientX-last.x,e.clientY-last.y);
+    else if(e.movementX||e.movementY)editor.look(e.movementX,e.movementY);
+    last={x:e.clientX,y:e.clientY}
+  }
+  canvas.addEventListener('pointerenter',e=>{
+    if(enabled&&!locked()&&e.pointerType==='mouse')last={x:e.clientX,y:e.clientY}
+  });
+  canvas.addEventListener('pointerleave',()=>{last=null});
+  modal.addEventListener('close',capture);
+  window.addEventListener('blur',()=>{
+    if(enabled&&!modal.open)set(false)
+  });
+  return {toggle,locked,hover,release,
+    enter(mouse){button.hidden=!mouse;set(mouse)},
+    exit(){set(false)},
+    escape(){
+      if(enabled)set(false);
+      else if(performance.now()-unlockedAt>200)walking(false)
+    },
+    get active(){return enabled},
+    get desktop(){return fine.matches}
+  }
+})();
 window.addEventListener('keydown',e=>{
   if(modal.open||e.target.tagName==='INPUT'||mode!=='3d')return;
   if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){
@@ -422,7 +504,8 @@ window.addEventListener('keydown',e=>{
     editor.movement.add(e.code.slice(-1).toLowerCase());e.preventDefault();return
   }
   if(editor.walking){
-    if(e.code==='Escape')walking(false);
+    if(e.code==='Escape'){if(!e.repeat)mouseView.escape()}
+    else if(e.code==='KeyV'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){if(!e.repeat)mouseView.toggle()}
     else if(e.code.startsWith('Arrow'))editor.movement.add(e.code.slice(5).toLowerCase());
     else if(!e.altKey&&!e.ctrlKey&&!e.metaKey)editor.field.key(e);
     e.preventDefault();return
@@ -444,6 +527,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onwheel=e=>{e.preventDefault();if(editor.walking)return;editor.magnify(Math.exp(-Math.max(-180,Math.min(180,e.deltaY))*.00145))};
 canvas.onpointerdown=e=>{
+  if(e.pointerType==='mouse'&&mouseView.locked())return;
   canvas.setPointerCapture(e.pointerId);
   const a=pointer(e);fingers.set(e.pointerId,a);
   if(editor.walking){drag={action:'look',last:a,start:a,handle:e.pointerId,btn:e.button};return}
@@ -456,14 +540,17 @@ canvas.onpointerdown=e=>{
   drag={start:a,last:a,h,action,c,snap:snapshot(),was:fromPin,initial:c&&{x:c.x,z:c.z},ground:editor.groundAt(a.x,a.y)};
 };
 canvas.onpointermove=e=>{
-  const q=pointer(e);
   if(editor.walking){
+    if(e.pointerType==='mouse')mouseView.hover(e);
     if(drag?.action==='look'&&drag.handle===e.pointerId){
+      const q=pointer(e);
       if(distance(drag.start,q)>5)drag.moved=true;
-      editor.look(q.x-drag.last.x,q.y-drag.last.y);drag.last=q
+      if(e.pointerType!=='mouse'||!mouseView.active)editor.look(q.x-drag.last.x,q.y-drag.last.y);
+      drag.last=q
     }
     return
   }
+  const q=pointer(e);
   if(fingers.size>1){
     const old=[...fingers.values()];fingers.set(e.pointerId,q);
     let nn=[...fingers.values()];
@@ -527,13 +614,15 @@ canvas.ondblclick=e=>{
   const q=pointer(e),c=model.parts.find(p=>p.id===editor.hit(q.x,q.y).id);
   if(c?.type==='key'){remember();c.closed=!c.closed;refresh()}
 };
-function walking(on){
+function walking(on,mouse=mouseView.desktop){
+  if(!on)mouseView.exit();
   picked=fromPin=rewire=hover=drag=null;fingers.clear();notify('');insp.hidden=true;
   document.body.classList.toggle('walking',on);$('#walkUI').hidden=!on;
   editor.walk(on);tools();editor.resize();
+  if(on)mouseView.enter(mouse);
   all('[data-dir]').forEach(b=>b.classList.remove('active'))
 }
-$('#walk').onclick=()=>walking(true);
+$('#walk').onclick=e=>walking(true,e.pointerType?e.pointerType==='mouse':mouseView.desktop);
 $('#backTable').onclick=()=>walking(false);
 $('#viewTable').onclick=()=>editor.walk(true);
 window.addEventListener('keyup',e=>{

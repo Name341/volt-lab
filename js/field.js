@@ -309,7 +309,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       $('#kitState').innerHTML='<i style="background:#'+k.color.toString(16)+'"></i>'+k.name+'<b>'+ammo[equipped]+' / '+k.limit+'</b>';
       $('#kitState').title='Убрать из рук'
     }
-    set('#walkHint',driving?'WASD · Езда　 Пробел · Тормоз　 C · Камера':equipped>=0?'ЛКМ или пробел · Выстрел　 R · Забрать　 Q · Убрать':'WASD · Ходьба　 Shift · Бег　 Тяните для обзора');
+    set('#walkHint',driving?'WASD · Езда　 Пробел · Тормоз　 C · Камера':equipped>=0?'ЛКМ или пробел · Выстрел　 R · Забрать　 Q · Убрать':'WASD · Ходьба　 Shift · Бег　 Мышь · Обзор');
     set('#safariCount',trophies.filter(Boolean).length+' / 6');
     drawMap($('#radar'))
   }

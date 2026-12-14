@@ -343,8 +343,9 @@ body.walking #library,.walking .tabs,.walking .actionbar,.walking #markers,.walk
 
 /* Full-screen excursion. All controls in this block belong to the walk view. */
 .walking header,.walking #readings{display:none!important}
-.walking #canvas{cursor:grab!important}
-.walking #canvas:active{cursor:grabbing!important}
+.walking #canvas{cursor:default!important}
+.walking.mouseLook #canvas{cursor:crosshair!important}
+.walking.mouseLocked:not(.inVan):not(.hasKit) #walkUI::after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;background:#fff;border-radius:50%;box-shadow:0 0 0 1px #16302ccd,0 1px 5px #0007;pointer-events:none}
 #walkUI{--hud:rgba(16,30,31,.81);--rim:1px solid #ffffff45;--space:clamp(12px,1.7vw,25px)}
 #walkUI button,#walkHint,#fieldAlert,#wildLook,#speedDial{font-weight:680;letter-spacing:-.01em}
 #walkUI #backTable,#walkUI #viewTable,#fieldSystem,#walkHint,#expeditionTools button,.fieldPin,#fieldAlert,#speedDial,#wildLook{background:var(--hud);color:#fff;border:var(--rim);box-shadow:0 3px 14px #0002,inset 0 1px #ffffff0f;backdrop-filter:blur(13px);border-radius:15px}
@@ -353,6 +354,12 @@ body.walking #library,.walking .tabs,.walking .actionbar,.walking #markers,.walk
 #fieldSystem{position:absolute;display:flex;align-items:center;padding:3px;top:var(--space);right:var(--space);height:48px;gap:2px}
 #fieldSystem button{color:white;min-width:40px;height:40px}
 #fieldSystem svg{width:21px;height:21px}
+#fieldSystem #mouseView{gap:7px;padding:0 12px 0 8px;font-size:.84rem}
+#walkUI #mouseView kbd{display:grid;background:#c4f4e4}
+#fieldSystem #mouseView.resume{background:#21584b}
+@media(max-width:500px){
+ #fieldSystem #mouseView{position:absolute;right:0;top:calc(100% + 106px);background:#10231bf5;border:var(--rim)}
+}
 #safariBook span{font-variant-numeric:tabular-nums}
 #safariAudio[aria-pressed=true] .quiet,#safariAudio[aria-pressed=false] .loud{display:none}
 #smallMap{position:absolute;padding:0;bottom:var(--space);left:var(--space);border-radius:50%;overflow:hidden;width:clamp(112px,11vw,154px);aspect-ratio:1;border:3px solid #ffffffe8;box-shadow:0 3px 17px #09171b73;background:#1a3033af}
