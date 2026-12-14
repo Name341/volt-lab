@@ -190,7 +190,7 @@ function fieldVan(parent,nature){
     lamp.emissiveIntensity=driving?night?3:1:.09;beam.opacity=night&&driving?.83:0;
     brake.emissiveIntensity=stopping?2.8:driving?.66:.18
   }
-  return {root,update}
+  return {root,update,body,wheels,enamel,lamp,beam}
 }
 
 // Original, non-functional props. The same solid artwork is used on the

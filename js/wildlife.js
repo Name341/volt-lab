@@ -326,7 +326,7 @@ function animalSimulation(){
       }
       a.next-=dt;a.rest=dec(a.rest,dt);
       const near=Math.hypot(a.x-observer.x,a.z-observer.z);
-      if(near<s.space*(observer.speed>3?1.5:1)&&a.flight<.28)startle(a,observer.x,observer.z,'steps',.6);
+      if(!a.infected&&near<s.space*(observer.speed>3?1.5:1)&&a.flight<.28)startle(a,observer.x,observer.z,'steps',.6);
       let speed=s.pace,goal=a.goal;
       if(a.flight>0){
         if(a.alert>0){

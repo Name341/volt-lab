@@ -123,7 +123,7 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
           float pathMix=(1.-smoothstep(.76,3.8+3.1*soil.g,d))*smoothstep(.16,.71,soil.g);
           grass=mix(grass,vec3(.69,.535,.334)*(.73+.67*soil.r),pathMix);
           grass*=shadeAt(pos.xz);
-          c=mix(grass,texture2D(pano,polar(normalize(q))).rgb,smoothstep(200.,765.,dist));
+          c=mix(grass,texture2D(pano,polar(normalize(q))).rgb,smoothstep(640.,1870.,dist));
         }
         gl_FragColor=vec4(grade(c),1.);
       }`}));
@@ -206,6 +206,8 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
            float grid=blade.w<.53?68.:190.;
            vec2 p=mod(blade.xy*grid-offset+grid*.5,grid)+offset-grid*.5;
            float r=length(p-offset);dist=1.-smoothstep(.21,.5,r/grid);
+           vec2 m=p*.1;
+           if(abs(m.x-25.)<3.65||abs(m.y+43.)<3.65||abs(m.y-92.)<6.||length((m-vec2(-74.,-67.))/vec2(23.,16.))<1.)dist=0.;
            worldXZ=p;jitter=fract(blade.z*61.03);
            float t=uv.y;tex=uv;
            float clump=.55+.45*sin(.159*p.x+sin(.22*p.y))*sin(.123*p.y);
@@ -234,9 +236,9 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
       movingGrass=new T.Mesh(shape,mat);movingGrass.frustumCulled=false;scene.add(movingGrass)
     }
     U.explore.value=on?1:0;greenery.visible=!on;
-    if(movingGrass)movingGrass.visible=on;
+    if(movingGrass){movingGrass.visible=on;movingGrass.geometry.instanceCount=Math.floor(movingGrass.geometry.attributes.blade.count*[.32,.62,.86,1][fieldPrefs.quality])}
     if(p)U.offset.value.set(p.x,p.z);
-    const f=on?10:1;grassland.scale.set(f,f,1)
+    const f=on?19:1;grassland.scale.set(f,f,1);dome.scale.setScalar(on?8:1)
   }
   const table=group(scene),topMat=new T.MeshStandardMaterial({map:wood,normalMap:grain,normalScale:new T.Vector2(.55,.55),roughness:.52,color:0xfff2d6});
   topMat.onBeforeCompile=shader=>{

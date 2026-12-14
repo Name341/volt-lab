@@ -470,3 +470,91 @@ body.walking #library,.walking .tabs,.walking .actionbar,.walking #markers,.walk
  .fieldChoices button small{font-size:.75rem}
  #lootPin.ready{min-height:44px}
 }
+
+#trail{position:absolute;inset:0;pointer-events:none;color:white}
+#trail button{pointer-events:auto;background:#102625df;border:1px solid #ffffff47;color:#fff;min-height:41px;padding:8px 13px;border-radius:13px;backdrop-filter:blur(10px)}
+#trail button:hover{background:#215c51}
+#bag{position:absolute;top:var(--space);left:calc(var(--space) + 134px);height:48px}
+#vitals{position:absolute;top:calc(var(--space) + 57px);left:var(--space);font-size:12px;font-weight:720;display:grid;gap:3px}
+#vitals div{background:#102625db;border-radius:8px;display:flex;align-items:center;padding:5px 9px;justify-content:space-between;gap:7px}
+#vitals meter{width:72px;height:12px}
+#vitals meter::-webkit-meter-bar{background:#ffffff30;border:none}
+#vitals meter::-webkit-meter-optimum-value{background:#8bebc7}
+#vitals .virus meter::-webkit-meter-optimum-value,#vitals .hp meter::-webkit-meter-optimum-value{background:#ff9677}
+#trail #useNear{background:#acf2d0;color:#153a30;position:absolute;bottom:26%;left:50%;transform:translateX(-50%)}
+#effects{position:absolute;inset:0;transition:.18s}
+#effects.hit{box-shadow:inset 0 0 110px #bf2109ae}
+#touchTools{display:none;position:absolute;right:var(--space);bottom:128px;gap:5px}
+#fieldOptions label,.stock,.pack nav,.pack label{display:flex;align-items:center;gap:7px;justify-content:space-between;flex-wrap:wrap}
+#fieldOptions label,.stock,.pack label{padding:9px 0;border-bottom:1px solid #e8eeee;font-size:.88rem}
+#fieldOptions select,.pack select{border:1px solid #cfdbdf;background:#f4f8fa;color:#1b4540;border-radius:8px;padding:8px;font:inherit}
+#fieldOptions input,.pack input{accent-color:#147961}
+#modal:has(.pack){width:min(720px,95vw)}
+.pack nav{justify-content:flex-start;padding-bottom:12px}
+.pack button{background:#ecf2f4;color:#24464b;font-size:.84rem;padding:9px 12px}
+.pack button.on,.pack button:hover{background:#14624f;color:white}
+.pack .wallet{background:#163c34;color:#fff2c9;padding:14px;border-radius:11px;margin:6px 0 12px}
+.pack .stock strong{margin-right:auto}
+.pack p,.pack h3{margin:12px 0}
+.pack .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px}
+#packMsg:not(:empty){position:sticky;bottom:0;padding:10px;background:#d9f9e9;color:#214534;border-radius:9px}
+@media(pointer:coarse),(max-width:740px),(max-height:510px){
+ #bag{left:calc(var(--space) + 48px);top:calc(var(--space) + 51px);height:42px;font-size:.76rem}
+ #vitals{top:calc(var(--space) + 99px);font-size:10px}
+ #vitals div{padding:3px 6px}
+ #vitals meter{width:51px}
+ #touchTools{display:grid;bottom:calc(145px + var(--space))}
+ #trail #touchTools button{font-size:.73rem;padding:6px;min-height:36px}
+ .pack button{font-size:.76rem;padding:7px}
+}
+
+
+#preview{background:radial-gradient(ellipse at 42% 65%,#38606b,#101e2c);border-radius:16px;margin:9px 0}
+#preview canvas{width:100%!important;height:auto!important;display:block;touch-action:none;cursor:grab}
+#roll{overflow:hidden;position:relative}
+#roll div{display:flex;width:max-content;margin:10px 0 10px calc(50% - 75px)}
+#roll b{width:150px;flex-shrink:0;text-align:center;padding:14px 5px;background:#1a2934;color:white;font-size:12px;border-bottom:6px solid}
+.pack .cards button{flex-direction:column;gap:3px}
+.pack .cards small{opacity:.79}
+
+
+.tune{display:grid;grid-template-columns:repeat(auto-fit,minmax(236px,1fr));gap:0 18px}
+#speedDial{font-size:.87rem}
+@media(max-width:600px){#speedDial{top:auto;bottom:calc(199px + var(--space));font-size:.7rem;max-width:70%}.inVan #touchTools{bottom:calc(165px + var(--space))}}
+
+
+.wiring small{display:block;color:#567084;font-weight:500;margin-top:3px}
+.wiring strong{flex:1;min-width:145px}.wiring b{min-width:65px;color:#7a8497;text-align:right}.wiring .ok{color:#16876b}
+#chargeDial{position:absolute;left:50%;transform:translateX(-50%);bottom:132px;background:#132b28dc;border-radius:10px;padding:8px 12px;font-size:12px}
+
+
+#walkUI #stick{display:none}
+@media(pointer:coarse){
+ #walkUI .pad{display:flex;align-items:end;gap:8px}
+ #walkUI .pad button[data-dir]:not(.vanStop){display:none}
+ #walkUI #stick{display:grid;place-items:center;width:108px;height:108px;border-radius:50%;border:2px solid #ffffff99;box-shadow:inset 0 0 0 12px #fff1;background:#1122288c;touch-action:none;padding:0}
+ #stick i{display:block;width:45px;height:45px;border-radius:50%;border:2px solid #fff;background:#a9dfdaba;box-shadow:0 3px 14px #0004}
+ #walkUI .pad .vanStop{width:53px}
+ #touchTools{bottom:calc(135px + var(--space))}
+}
+
+
+@media(max-width:740px) and (min-height:511px){
+ #fieldAlert{top:calc(var(--space) + 201px);z-index:3;max-width:95%}
+ #chargeDial{bottom:calc(242px + var(--space));white-space:nowrap;font-size:10px}
+ #trail #useNear{bottom:auto;top:57%}
+ #vitals{pointer-events:none}
+ .wiring label{display:grid;grid-template-columns:1fr auto;gap:4px}
+ .wiring select{grid-row:1/3;grid-column:2;max-width:131px;font-size:.75rem}
+ .wiring b{text-align:left;font-size:.72rem}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #vitals{display:grid;grid-template-columns:1fr 1fr;gap:2px;top:103px}
+ #vitals div{font-size:9px;gap:4px}
+ #vitals meter{width:37px}
+ #speedDial{bottom:56px;left:50%;font-size:10px}
+ #chargeDial{bottom:89px;white-space:nowrap;font-size:10px}
+ #touchTools{bottom:68px!important}
+ #trail #useNear{bottom:33%}
+ #fieldAlert{top:60px;font-size:11px}
+}

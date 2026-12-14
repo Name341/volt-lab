@@ -62,14 +62,25 @@ function fieldAudio(){
     engine.frequency.setTargetAtTime(f,ctx.currentTime,.044);
     engineHiss.frequency.setTargetAtTime(2.07*f,ctx.currentTime,.044)
   }
-  return {start,sound,rev,get enabled(){return enabled},toggle(){enabled=!enabled;if(enabled)start();if(bus)bus.gain.value=enabled?.42:0}}
+  function spatial(pan,d,alarm){
+    if(!enabled||!ctx||!ctx.createStereoPanner)return;
+    const source=ctx.createOscillator(),pos=ctx.createStereoPanner(),gain=ctx.createGain(),t=ctx.currentTime;
+    source.type=alarm?'sawtooth':'sine';source.frequency.value=alarm?94:1260;
+    source.frequency.exponentialRampToValueAtTime(alarm?53:1920,t+.21);
+    gain.gain.value=.0001;gain.gain.exponentialRampToValueAtTime(.26/(1+d*.17),t+.04);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.4);
+    pos.pan.value=Math.max(-1,Math.min(1,pan));source.connect(gain);gain.connect(pos);pos.connect(bus);
+    source.start(t);source.stop(t+.42)
+  }
+  return {start,sound,rev,spatial,get enabled(){return enabled},toggle(){enabled=!enabled;if(enabled)start();if(bus)bus.gain.value=enabled?.42:0}}
 }
 function createField({scene,camera,canvas,nature,movement,eye}){
   const root=group(scene,0,-7.65,0);root.scale.setScalar(10);root.visible=false;
   const sound=fieldAudio(),wild=animalSimulation(),van=fieldVan(root,nature),bench=kitBench(root,nature);
+  const valley=makeValley(root,scene,nature);
   const animalLayer=group(root),car=van.root.position,player={x:0,z:0,speed:0},clamp=T.MathUtils.clamp;
   const rand=fieldSeed(9252),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-  const garage=vec(),trophies=Array(6).fill(0),ammo=[0,0],seenKit=[false,false];
+  const garage=vec(),trophies=Array(6).fill(0),ammo=[0,0,0,0],seenKit=[false,false,false,false];
 
   let time=0,turn=0,speed=0,driving=false,cab=false,heading=.83,pan=0,pitch=0;
   let angle=0,tilt=0,night=false,equipped=-1,stowed=-1,cool=0,call=0,hudAt=0,sayUntil=0;
@@ -88,7 +99,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     const sh=fieldShadow(g,k*3.35,k*1.36);sh.position.y=.017;
     Object.assign(a,{g,k,pose:m.pose})
   }
-  const hand=group(camera),items=[huntingProp(hand,0,nature),huntingProp(hand,1,nature)];
+  const hand=group(camera),items=huntingKits.map((_,i)=>fieldProp(hand,i,nature));
   scene.add(camera);hand.visible=false;
   const flare=new T.Sprite(new T.SpriteMaterial({
     map:radial([[0,'#fffde6ff'],[.11,'#ffec93ee'],[.4,'#ff902272'],[1,'#ff9b2800']]),
@@ -123,32 +134,35 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     pan=0;pitch=0
   }
   function enter(){
-    active=true;root.visible=true;driving=false;
+    ex.seat=false;active=true;root.visible=true;driving=false;
     if(!boot)nature.timeOfDay(hourSetting);
-    setCamp();sound.start();updateHud();van.update(0,0,time,0,night,false,false,false);$('#fieldAlert').hidden=true;
+    setCamp();ex.calculate();sound.start();updateHud();van.update(0,0,time,0,night,false,false,false);$('#fieldAlert').hidden=true;
     for(const a of wild.all)pose(a);
     nature.contactMap(player,van.root,bench.position,wild.all);
-    camera.far=2400;scene.updateMatrixWorld(true)
+    camera.far=4200;scene.updateMatrixWorld(true)
   }
   function leave(){
+    ex.save?.();ex.hide?.();
     active=root.visible=hand.visible=driving=flare.visible=smoke.visible=false;camera.far=600;speed=turn=flash=0;
-    sound.rev(0,false,0);nature.roam(false);movement.clear();document.body.classList.remove('inVan','hasKit')
+    valley.leave();sound.rev(0,false,0);nature.roam(false);movement.clear();document.body.classList.remove('inVan','hasKit')
   }
   function present(){
     const w=canvas.clientWidth,h=canvas.clientHeight,aspect=w/h;
     const fov=driving?(cab?79:aspect<1?79:61):aspect<1?79:62;
     if(driving){
       const theta=heading+pan;
-      if(cab){
+      if(ex.seat){
+        ex.turret.rotation.y=pan;eye.set(car.x*10+Math.sin(theta)*16,25,car.z*10+Math.cos(theta)*16);camera.rotation.set(pitch,theta+pi,0,'YXZ')
+      }else if(cab){
         eye.set((car.x+.89*Math.sin(heading)+.393*Math.cos(heading))*10,9.52,(car.z+.89*Math.cos(heading)-.393*Math.sin(heading))*10);
         camera.rotation.set(-.135+pitch,theta+pi,0,'YXZ')
       }else{
-        const pull=aspect<1?7.53:6.25;
-        eye.set((car.x-pull*Math.sin(theta))*10,27.7+pitch*24,(car.z-pull*Math.cos(theta))*10);
+        const pull=(aspect<1?7.53:6.25)+Math.abs(speed)*.047;
+        eye.set((car.x-pull*Math.sin(theta))*10,27.7+pitch*24+Math.sin(time*28)*Math.abs(speed)*.029,(car.z-pull*Math.cos(theta))*10);
         camera.rotation.set(-.301-pitch*.28,theta+pi,0,'YXZ')
       }
     }else{
-      eye.set(player.x*10,7.77+Math.sin(stepTime)*.19*Math.min(1,player.speed),player.z*10);
+      eye.set(player.x*10,7.77+ex.jump*10+Math.sin(stepTime)*.19*Math.min(1,player.speed),player.z*10);
       camera.rotation.set(tilt,angle,0,'YXZ')
     }
     camera.fov=fov;camera.aspect=aspect;camera.clearViewOffset();camera.position.copy(eye);
@@ -166,11 +180,13 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       smoke.scale.setScalar(.11+(1-flash)*.31);
       smoke.position.set((1-flash)*.12,.036+(1-flash)*.23,-.76-(1-flash)*.15);
       smoke.material.opacity=.29*flash;
-      hand.updateMatrixWorld(true)
+      ex.animateHand(hand);hand.updateMatrixWorld(true)
     }
+    if(ex.seat)$('#reticle').hidden=false;
+    else if(driving)$('#reticle').hidden=true;
     if(!driving){
       pin(chestTag,bench.position,1.39,'Снаряжение',aspect);
-      pin(vanTag,car,2.67,'УАЗ',aspect);
+      pin(vanTag,car,2.67,vehicles[ex.s.auto],aspect);
       const looking=aim(0,0,.009);
       $('#wildLook').hidden=!looking;
       if(looking)set('#wildLook',looking.spec.name+' · '+Math.round(distance(looking,player))+' м'+(looking.flight?' · Тревога':''))
@@ -230,14 +246,14 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     if(button.lastChild.textContent!==txt)button.lastChild.textContent=txt
   }
   function look(dx,dy){
-    if(driving){pan-=dx*.006;if(cab)pan=clamp(pan,-1.03,1.03);pitch=clamp(pitch+dy*(cab?-.004:.004),-.45,.47)}
+    if(driving){pan-=dx*.006;if(cab&&!ex.seat)pan=clamp(pan,-1.03,1.03);pitch=clamp(pitch+dy*(cab||ex.seat?-.004:.004),-.45,.47)}
     else{angle-=dx*.0046;tilt=clamp(tilt-dy*.0046,-1.47,1.36)}
   }
   function walk(dt){
     const ax=+movement.has('d')-movement.has('a'),az=+movement.has('s')-movement.has('w');
     angle+=(+movement.has('left')-movement.has('right'))*dt*1.81;
     tilt=clamp(tilt+(+movement.has('up')-movement.has('down'))*dt*1.39,-1.47,1.36);
-    player.speed=ax||az?movement.has('shift')?5.3:2.55:0;
+    player.speed=ax||az?movement.has('shift')&&ex.s.energy>1?5.3:2.55:0;
     const step=dt*player.speed/Math.max(1,Math.hypot(ax,az));
     const dx=(ax*Math.cos(angle)+az*Math.sin(angle))*step,dz=(-ax*Math.sin(angle)+az*Math.cos(angle))*step;
     const [w,d]=nature.bounds.map(v=>v*.1);
@@ -245,37 +261,47 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       const next={x,z};
       if(Math.abs(x)<w+.23&&Math.abs(z)<d+.23)return false;
       if(Math.abs(x-bench.position.x)<1.132&&Math.abs(z-bench.position.z)<.733)return false;
-      return Math.hypot(x,z)<90&&!vanObstacles.some(o=>distance(next,o)<1.41)
+      return Math.hypot(x,z)<168&&!ex.wall(x,z,.21)&&!valley.blocked(x,z,.26)&&!vanObstacles.some(o=>distance(next,o)<1.41)
     }
     if(free(player.x+dx,player.z))player.x+=dx;
     if(free(player.x,player.z+dz))player.z+=dz;
     stepTime+=step*4.3
   }
+  let momentum=0;
   function drive(dt){
+    const cfg=ex.s,road=valley.surface(car.x,car.z),grip=(road===1?1.18:road===2?.82:.66)*(valley.rainy?.72:1)*(cfg.wheel===2&&!road?1.23:cfg.wheel===0&&road===1?1.12:1);
     const go=+movement.has('w')-movement.has('s'),steer=+movement.has('a')-movement.has('d');
     const brake=movement.has('space')||go*speed<0;
-    const goal=movement.has('space')?0:go>0?14.1:go<0?-5.25:0;
-    const accel=brake?13.5:go?5.1:3.85;
+    const power=(.76+.12*cfg.motor)*[1,1.08,1.23,1,.84,.9][cfg.auto]*(cfg.cage?.91:1)*(1-cfg.damage*.006)*(ex.boost||1);
+    const goal=!cfg.fuel||ex.seat||movement.has('space')?0:go>0?14.1*power:go<0?-5.25:0;
+    ex.slide=movement.has('space')&&Math.abs(speed)>3&&Math.abs(steer)>.01;
+    const accel=ex.seat?100:brake?ex.slide?3.7:13.5:go?5.1*power*grip:3.85;
     speed+=clamp(goal-speed,-accel*dt,accel*dt);
     turn+=(steer*.58-turn)*Math.min(1,dt*6.4);
-    if(Math.abs(speed)>1){pan*=Math.exp(-dt*2);pitch*=Math.exp(-dt*1.37)}
+    if(ex.seat){speed=0;turn=0}
+    if(Math.abs(speed)<.42)momentum=heading;
     const last=heading,oldX=car.x,oldZ=car.z;
-    heading+=speed*dt*Math.tan(turn)/(2.41+Math.abs(speed)*.27);
-    car.x+=Math.sin(heading)*speed*dt;car.z+=Math.cos(heading)*speed*dt;carBounds();
-    if(Math.hypot(car.x,car.z)>87||vanObstacles.some(o=>fixed.some(f=>distance(o,f)<o.r+f.r))){
+    heading+=speed*dt*Math.tan(turn)*(ex.slide?1.85:1)/(2.41+Math.abs(speed)*.27);
+    momentum+=fieldAngle(heading-momentum)*Math.min(1,dt*grip*(ex.slide?1.24:9.5-cfg.balance));
+    car.x+=Math.sin(momentum)*speed*dt;car.z+=Math.cos(momentum)*speed*dt;carBounds();
+    if(Math.hypot(car.x,car.z)>165||vanObstacles.some(o=>ex.wall(o.x,o.z,1)||valley.blocked(o.x,o.z,1)||fixed.some(f=>distance(o,f)<o.r+f.r))){
+      if(Math.abs(speed)>3)cfg.damage=Math.min(100,cfg.damage+Math.abs(speed)*(cfg.cage?.5:1));
       car.x=oldX;car.z=oldZ;heading=last;speed=0;carBounds();
-      if(time>sayUntil)say(Math.hypot(car.x,car.z)>85?'Край поля · Развернитесь':'Препятствие · Смените направление',1.8)
+      if(time>sayUntil)say(Math.hypot(car.x,car.z)>162?'Край поля · Развернитесь':'Препятствие · Смените направление',1.8)
     }
     van.root.rotation.y=heading;
     call-=dt;
-    if(call<=0){wild.sound(car.x,car.z,'engine',8.5+Math.abs(speed)*1.39);call=.4}
+    if(call<=0){ex.foes.noise(car.x,car.z,12+Math.abs(speed)*2);wild.sound(car.x,car.z,'engine',8.5+Math.abs(speed)*1.39);call=.4}
     return brake
   }
   function pose(a){
     a.g.visible=a.life!=='collected';
     if(!a.g.visible)return;
+    const away=distance(driving?car:player,a);
+    a.g.visible=away<[52,76,108,165][fieldPrefs.quality];
+    if(!a.g.visible)return;
     a.g.position.set(a.x,0,a.z);a.g.rotation.y=-a.yaw;
-    a.pose(a,time+a.seed)
+    if(away<32||a.life!=='roaming'||time>=(a.nextPose||0)){a.pose(a,time+a.seed);a.nextPose=time+.11}
   }
   function step(dt,paused){
     if(!active)return;
@@ -283,12 +309,15 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     if(paused)return;
     time+=dt;cool=Math.max(0,cool-dt);flash=Math.max(0,flash-dt*2.35);
     const braking=driving?drive(dt):walk(dt);
-    night=hourSetting<6.45||hourSetting>17.8;
-    van.update(speed,turn,time,dt,night,driving,braking,driving&&cab);
-    wild.step(dt,driving?{x:car.x,z:car.z,speed:Math.abs(speed)}:player,[...fixed,...vanObstacles]);
+    valley.update(dt,time,driving?car:player);
+    ex.tick(dt,time);
+    night=valley.dark;
+    van.update(speed,turn,time,dt,night,driving,braking,driving&&cab&&!ex.seat);
+    ex.chassis();
+    wild.step(dt,driving?{x:car.x,z:car.z,speed:Math.abs(speed)}:player,[...fixed,...vanObstacles,...valley.obstacles]);
     for(const a of wild.all)pose(a);
     if(time>sayUntil&&!$('#fieldAlert').hidden)$('#fieldAlert').hidden=true;
-    if(time>hudAt){hudAt=time+.074;nature.contactMap(driving?car:player,van.root,bench.position,wild.all);drawMap($('#radar'));if(driving)set('#speedDial',Math.round(Math.abs(speed)*3.6)+' км/ч'+(speed<0?' · R':''))}
+    if(time>hudAt){hudAt=time+.074;nature.contactMap(driving?car:player,van.root,bench.position,wild.all);drawMap($('#radar'))}
   }
 
   function updateHud(){
@@ -306,17 +335,17 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     }
     if(equipped>=0){
       const k=huntingKits[equipped];
-      $('#kitState').innerHTML='<i style="background:#'+k.color.toString(16)+'"></i>'+k.name+'<b>'+ammo[equipped]+' / '+k.limit+'</b>';
+      $('#kitState').innerHTML='<i style="background:#'+k.color.toString(16)+'"></i>'+k.name+(k.melee?'':'<b>'+ammo[equipped]+' / '+k.limit+'</b>');
       $('#kitState').title='Убрать из рук'
     }
-    set('#walkHint',driving?'WASD · Езда　 Пробел · Тормоз　 C · Камера':equipped>=0?'ЛКМ или пробел · Выстрел　 R · Забрать　 Q · Убрать':'WASD · Ходьба　 Shift · Бег　 Мышь · Обзор');
+    set('#walkHint',driving?'WASD · Езда　 Пробел · Тормоз　 C · Камера':equipped>=0?'ЛКМ · Действие　 R · Забрать　 Q · Убрать':'WASD · Ходьба　 Shift · Бег　 Мышь · Обзор');
     set('#safariCount',trophies.filter(Boolean).length+' / 6');
     drawMap($('#radar'))
   }
   function kitMenu(){
     if(driving)return;
     if(distance(player,bench.position)>11){say('Подойдите к столу снаряжения · '+Math.round(distance(player,bench.position))+' м');return}
-    const cards=huntingKits.map((k,i)=>'<button data-kit="'+i+'"><i style="--cell:#'+k.color.toString(16)+'"></i><span>'+k.name+'<small>'+k.detail+'</small><small>Патроны · '+(seenKit[i]?ammo[i]:k.limit)+' / '+k.limit+'</small></span><b>'+(equipped===i?'В руках':'Взять')+'</b></button>').join('');
+    const cards=huntingKits.slice(0,4).map((k,i)=>'<button data-kit="'+i+'"><i style="--cell:#'+k.color.toString(16)+'"></i><span>'+k.name+'<small>'+k.detail+'</small><small>Патроны · '+(seenKit[i]?ammo[i]:k.limit)+' / '+k.limit+'</small></span><b>'+(equipped===i?'В руках':'Взять')+'</b></button>').join('');
     showDialog('Охотничий лагерь','<div class="fieldChoices">'+cards+'<button id="supply">'+icon('TableProperties')+'Пополнить патроны</button></div><p>После попадания зверь падает. Подойдите к нему и заберите трофей. В журнале отмечаются все шесть видов.</p>');
     all('[data-kit]').forEach((b,i)=>b.onclick=()=>{
       if(!seenKit[i]){ammo[i]=huntingKits[i].limit;seenKit[i]=true}
@@ -331,13 +360,14 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     }
   }
   function board(){
+    if(ex.s.locked&&!driving){say("Двери заперты · J или вкладка «Электрика»");return}
     if(!driving&&distance(car,player)>11){say('Подойдите к УАЗу · '+Math.round(distance(car,player))+' м');return}
     if(driving){
       const places=[1,-1].flatMap(s=>[.73,0,-1.2].map(d=>({
         x:car.x+Math.cos(heading)*s*1.83+Math.sin(heading)*d,
         z:car.z-Math.sin(heading)*s*1.83+Math.cos(heading)*d
       })));
-      const choice=places.find(p=>fixed.every(b=>distance(b,p)>b.r+.42)&&Math.hypot(p.x,p.z)<89.94);
+      const choice=places.find(p=>fixed.every(b=>distance(b,p)>b.r+.42)&&Math.hypot(p.x,p.z)<168&&!valley.blocked(p.x,p.z,.26));
       if(!choice){say('Нет места для выхода');return}
       Object.assign(player,choice,{speed:0});
       angle=heading+pi;tilt=-.115;
@@ -351,7 +381,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   }
   function horn(){
     if(!driving)return;
-    sound.sound('horn');const n=wild.sound(car.x,car.z,'horn',34);
+    ex.foes.noise(car.x,car.z,54);sound.sound('horn');const n=wild.sound(car.x,car.z,'horn',34);
     say(n?'Звери услышали гудок · '+n:'Гудок',1.33)
   }
   function switchCam(){if(driving){cab=!cab;pitch=pan=0;$('#cab').setAttribute('aria-pressed',String(cab))}}
@@ -393,17 +423,21 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   }
   function fire(x=0,y=0){
     if(!active||modal.open||driving||equipped<0||cool>0)return;
+    if(equipped>=4){ex.swing(x,y);return}
     if(!ammo[equipped]){say('Патроны закончились · Вернитесь в лагерь');return}
     const kit=huntingKits[equipped],a=aim(x,y,.009);
     sound.sound(equipped);
     ammo[equipped]--;cool=kit.delay;flash=1;
-    const dropped=wild.down(a);
+    const enemy=ex.foes.pick(sight(x,y),a?distance(player,a):kit.reach);
+    if(enemy)ex.foes.strike(enemy,2);
+    ex.foes.noise(player.x,player.z,kit.noise);
+    const dropped=!enemy&&wild.down(a);
     wild.sound(player.x,player.z,'shot',kit.noise);
     if(dropped)say(a.spec.name+' · Попадание',1.25);
     updateHud()
   }
   function tap(x,y){
-    if(driving)return;
+    if(driving){ex.pulse();return}
     const X=x/canvas.clientWidth*2-1,Y=1-y/canvas.clientHeight*2;
     const dir=sight(X,Y),from=vec(player.x,1.542,player.z);
     const touch=(p,y,r)=>{
@@ -421,7 +455,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   function drawMap(el,large=false){
     const c=el.getContext('2d'),size=el.width;
     const p=driving?car:player;
-    const scale=large?size/198:size/61,mid=size*.5;
+    const scale=large?size/366:size/61,mid=size*.5;
     const sx=x=>mid+(x-(large?0:p.x))*scale,sz=z=>mid+(z-(large?0:p.z))*scale;
     c.clearRect(0,0,size,size);
     const circle=(x,y,r,fill,line)=>{
@@ -432,11 +466,13 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     const rng=fieldSeed(411);
     for(let i=0;i<165;i++)circle(sx(rng()*200-100),sz(rng()*200-100),scale*(1+rng()*6),'#829a6919');
     c.strokeStyle='#cbe1b91f';c.lineWidth=1.5;
-    for(let i=-90;i<=90;i+=large?15:10){
+    for(let i=-165;i<=165;i+=large?15:10){
       c.beginPath();c.moveTo(sx(i),0);c.lineTo(sx(i),size);c.moveTo(0,sz(i));c.lineTo(size,sz(i));c.stroke()
     }
     circle(sx(0),sz(33),36*scale,null,'#c7af788c');
-    circle(sx(0),sz(0),88*scale,null,'#d7e08b82');
+    valley.map(c,sx,sz,scale,large);
+    for(const paint of ex.maps)paint(c,sx,sz,scale,large);
+    circle(sx(0),sz(0),168*scale,null,'#d7e08b82');
     if(!large)circle(mid,mid,mid*.63,null,'#e1ead52b');
     for(const a of wild.all){
       if(a.life==='collected')continue;
@@ -463,7 +499,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       const range=Math.round(Math.min(...wild.all.filter(a=>a.kind===i&&a.life==='roaming').map(a=>distance(driving?car:player,a))));
       return '<div><strong>'+(i+1)+'. '+s.name+'</strong><b>'+(Number.isFinite(range)?range+' м':'—')+' · '+trophies[i]+' ✓</b><small>'+s.habit+'</small></div>'
     }).join('');
-    showDialog('Карта и журнал трофеев','<div class="fieldBook"><div><canvas id="bigMap" width="640" height="640"></canvas><div class="mapKey">■ Стол　 <b>■ УАЗ　◆ Добыча</b>　● Звери</div><button id="recallVan" class="active">Вернуть УАЗ к столу</button><button id="newHunt">Начать новую охоту</button></div><section>'+list+'</section></div>');
+    showDialog('Карта и журнал трофеев','<div class="fieldBook"><div><canvas id="bigMap" width="640" height="640"></canvas><div class="mapKey">■ Стол　 <b>■ Авто　◆ Добыча</b>　● Звери<br>Зелёный квадрат — припасы · Красная точка — заражённый</div><button id="recallVan" class="active">Вернуть машину к столу</button><button id="newHunt">Начать новую охоту</button></div><section>'+list+'</section></div>');
     drawMap($('#bigMap'),true);
     $('#newHunt').onclick=()=>{
       showDialog('Начать новую охоту?', '<p>Звери вернутся на поле, а счётчик трофеев обнулится. Электрическая цепь сохранится.</p><div class="actions"><button id="keepHunt">Отмена</button><button id="resetHunt" class="primary">Начать</button></div>');
@@ -475,19 +511,26 @@ function createField({scene,camera,canvas,nature,movement,eye}){
         modal.close();updateHud();say('Новая охота · В поле 19 животных')
       }
     };
-    $('#recallVan').onclick=()=>{park();if(driving){pan=pitch=0;cab=false}if(distance(player,car)<3)setCamp();modal.close();say('УАЗ у лаборатории')}
+    $('#recallVan').onclick=()=>{park();if(driving){pan=pitch=0;cab=false}if(distance(player,car)<3)setCamp();modal.close();say('Машина у лаборатории')}
   }
   function key(e){
     if(e.code==='ShiftLeft'||e.code==='ShiftRight'){movement.add('shift');return}
     if(e.code==='Space'&&driving){movement.add('space');return}
     if(e.repeat)return;
-    const actions={KeyE:kitMenu,KeyR:takeTrophy,KeyF:board,KeyC:switchCam,KeyH:horn,KeyQ:stow,KeyM:journal,Space:()=>fire()};
+    if(ex.keys[e.code]){ex.keys[e.code]();return}
+    const actions={KeyE:()=>ex.use()||kitMenu(),KeyR:takeTrophy,KeyF:board,KeyC:switchCam,KeyH:horn,KeyQ:stow,KeyM:journal,Space:ex.leap};
     actions[e.code]?.()
   }
   function release(e){
     if(e.code.startsWith('Shift'))movement.delete('shift');
     if(e.code==='Space')movement.delete('space')
   }
+  const ex=expedition({root,scene,camera,hand,bench,van,nature,player,car,movement,valley,say,wild,sound,ammo,trophies,seenKit,items3d:items,updateHud,kitMenu,board,park,fire,aim,sight,
+    get driving(){return driving},get cab(){return cab},get heading(){return heading},get speed(){return speed},get angle(){return angle},get equipped(){return equipped},
+    equip(i){stowed=equipped=i;cool=0;updateHud()},
+    moveCar(x,z,yaw){car.set(x,0,z);heading=momentum=yaw;van.root.rotation.y=yaw;carBounds()},
+    respawn(){driving=false;speed=0;setCamp();updateHud()}
+  });
   lootPin.onclick=takeTrophy;
   chestTag.onclick=kitMenu;vanTag.onclick=board;$('#parkVan').onclick=board;
   $('#huntShot').onclick=()=>fire();$('#kitState').onclick=stow;
@@ -496,6 +539,6 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   $('#fieldSettings').onclick=()=>$('#settings').click();
   $('#safariAudio').onclick=()=>{sound.toggle();$('#safariAudio').setAttribute('aria-pressed',String(sound.enabled))};
   document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.rev(0,false,time)});
-  return {enter,leave,present,step,look,key,release,tap,get driving(){return driving},get speed(){return speed},
+  return {ex,enter,leave,present,step,look,key,release,tap,get driving(){return driving},get speed(){return speed},
     get animals(){return wild.all},get scores(){return trophies},get ammo(){return ammo},get equipped(){return equipped},player,car}
 }

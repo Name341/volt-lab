@@ -379,7 +379,7 @@ $('#help').onclick=()=>showDialog('Как собрать цепь',
  '<p><b>Монтаж.</b> Начните с примера или создайте новую цепь через значок папки. Нажмите на компонент в библиотеке, затем перетащите деталь за корпус. На компьютере её также можно перетащить из библиотеки.</p>'+
  '<p><b>Провод.</b> Нажмите на клемму одной детали, затем на другую. Для подсветки всех клемм выберите инструмент «Провод». К одной клемме можно подвести несколько проводов. Пересечение проводов само по себе контакта не создаёт. Чтобы заменить соединение, в свойствах детали откройте «Подключения», нажмите «Перенести» и выберите другую клемму. Нажатие на фон отменяет перенос.</p>'+
  '<p><b>Свойства.</b> Выберите корпус детали, чтобы поменять номинал или состояние ключа. Для удаления выберите деталь или провод и нажмите на корзину. Чтобы переключить ключ, также можно дважды нажать на него.</p>'+
- '<p><b>Прогулка.</b> Нажмите «Прогулка» или используйте WASD. Для обзора пешком и за рулём просто двигайте мышью. Esc переключает обзор и свободный курсор для кнопок. Клавиша E открывает охотничий лагерь, F отвечает за вход и выход из УАЗа, M открывает карту. Пробел в режиме охоты отвечает за выстрел, в машине включает тормоз. Клавиша R позволяет забрать трофей рядом с добычей. C меняет вид камеры в машине, H включает гудок, Q убирает или возвращает ружьё. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Для возврата нажмите «К сборке». Время суток и ветер доступны по значку шестерёнки.</p>'+
+ '<p><b>Прогулка.</b> Нажмите «Прогулка» или используйте WASD. Для обзора пешком и за рулём просто двигайте мышью. Esc переключает обзор и свободный курсор для кнопок. Клавиша E открывает охотничий лагерь, F отвечает за вход и выход из УАЗа, M открывает карту. Tab открывает рюкзак. Пробел отвечает за прыжок или ручной тормоз. Клавиша R позволяет забрать трофей рядом с добычей. C меняет вид камеры в машине, H включает гудок, Q убирает или возвращает ружьё. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Для возврата нажмите «К сборке». Время суток и ветер доступны по значку шестерёнки.</p>'+
  '<p><b>Обзор при сборке.</b> Тяните за фон, чтобы повернуть камеру. Используйте колесо мыши или два пальца для масштаба. Сдвиг поля доступен правой кнопкой мыши или инструментом с ладонью. Чтобы изогнуть провод, потяните за его середину.</p>'+
  '<p><b>Диод.</b> В примере «Диод и направление тока» выберите диод и нажмите «Сменить полярность». Идеальный диод пропускает ток от анода к катоду без падения напряжения. Полоска на корпусе обозначает катод.</p>'+
  '<p><b>Направление тока.</b> Кнопка «Показать ток» запускает расчёт и показывает условное направление тока. Во внешней цепи он идёт от плюса к минусу. Чем больше ток в ветви, тем быстрее движутся маркеры. Их скорость условна. При нулевом или неопределённом токе маркеров нет.</p>'+
@@ -636,12 +636,14 @@ function timeSettings(){
 $('#settings').onclick=()=>{
   showDialog('Настройки поля','<div class="row"><h3>Время суток</h3><b id="clock"></b></div><input type="range" min="0" max="23.75" step=".25" aria-label="Время суток" id="hour" value="'+hourSetting+'"><div class="times">'+
     [[6.5,'Sunrise','Утро'],[12,'Sun','День'],[17.75,'Sunset','Вечер'],[23,'Moon','Ночь']].map(([n,k,s])=>'<button data-hour="'+n+'">'+icon(k)+s+'</button>').join('')+
-    '</div><div class="row weather"><h3>Ветер в траве</h3><button id="wind"></button></div><p>Для прогулки нажмите на значок следов или используйте WASD. Поворачивайте камеру, проводя по экрану или удерживая кнопку мыши.</p><div class="actions"><button id="done" class="primary">Готово</button></div>');
+    '</div><div class="row weather"><h3>Ветер в траве</h3><button id="wind"></button></div><div id="fieldOptions"></div><p>Для прогулки нажмите «Прогулка» или WASD. Двигайте мышью для обзора. Esc освобождает курсор.</p><div class="actions"><button id="done" class="primary">Готово</button></div>');
   const repaint=()=>{
     $('#clock').textContent=String(Math.floor(hourSetting)).padStart(2,'0')+':'+String(Math.round(hourSetting%1*60)).padStart(2,'0');
     $('#wind').innerHTML=icon(windSetting?'ToggleRight':'ToggleLeft')+(windSetting?'Вкл.':'Выкл.');
     all('[data-hour]').forEach(b=>b.classList.toggle('active',+b.dataset.hour===hourSetting))
   };
+  $('#fieldOptions').innerHTML=[['outbreak','Зомби-апокалипсис'],['cycle','Смена дня и ночи'],['weather','Погода',fieldWeather],['quality','Графика',['Низкая','Средняя','Высокая','Ультра']]].map(([k,n,options])=>'<label>'+n+(options?'<select data-pref="'+k+'">'+options.map((v,i)=>'<option value="'+i+'" '+(fieldPrefs[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select>':'<input data-pref="'+k+'" type="checkbox" '+(fieldPrefs[k]?'checked':'')+'>')+'</label>').join('');
+  all('[data-pref]').forEach(o=>o.onchange=()=>{fieldPrefs[o.dataset.pref]=o.type==='checkbox'?o.checked:+o.value;cachePrefs();editor.resize();editor.field?.ex.save?.()});
   $('#hour').oninput=e=>{hourSetting=+e.target.value;timeSettings();repaint()};
   all('[data-hour]').forEach(b=>b.onclick=()=>{$('#hour').value=b.dataset.hour;hourSetting=+b.dataset.hour;timeSettings();repaint()});
   $('#wind').onclick=()=>{windSetting=!windSetting;timeSettings();repaint()};$('#done').onclick=()=>modal.close();repaint()
@@ -653,7 +655,7 @@ function start(){
   }
   const icons=editor.thumbnails();
   try{let a=JSON.parse(localStorage.getItem(storageKey+'.environment'));if(a&&Number.isFinite(a[0])&&a[0]>=0&&a[0]<24){hourSetting=a[0];windSetting=!!a[1]}}catch{}
-  timeSettings();
+  timeSettings();driveStick();
   $('#catalog').innerHTML=Object.entries(kinds).map(([k,t])=>'<button class="part" draggable="'+(k!=='wire')+'" data-kind="'+k+'" title="'+t.name+'"><img draggable="false" alt="" src="'+icons[k]+'">'+t.name+'</button>').join('');
   all('.part').forEach(b=>{
     b.onclick=()=>add(b.dataset.kind);

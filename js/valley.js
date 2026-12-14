@@ -1,0 +1,161 @@
+'use strict';
+const fieldPrefs={weather:0,cycle:false,outbreak:false,quality:matchMedia('(pointer:coarse)').matches?1:2};
+const fieldWeather=['Ясно','Дождь','Туман','Гроза','Смена погоды'];
+const fieldPlaces=[[-51,-36,'Деревня'],[37,19,'АЗС'],[39,-54,'Гараж'],[85,-35,'Завод'],[-74,-67,'Озеро'],[-48,55,'Лес'],[25,92,'Мост'],[0,0,'Лагерь']];
+function makeValley(root,scene,nature){
+  const rand=fieldSeed(28317),buildings=[],obstacles=[],trees=[],wood=material(0x654534,.01,.89),
+    cream=material(0xe4d6ae),tile=material(0x874732,.24),metal=material(0x465259,.5),glass=material(0x385361,.52,.2),
+    sand=material(0xbcab8b),road=material(0x484742,.08,.92),yellow=material(0xf6c662),red=material(0xaf4226);
+  const district=group(root),terrain=group(district),b=(...a)=>fBox(terrain,...a);
+  b(road,25,.007,0,7,.035,344);b(road,0,.005,-43,337,.03,7);
+  for(let i=-159;i<164;i+=6){
+    b(cream,25,.03,i,.105,.012,3);b(cream,i,.032,-43,3,.012,.105)
+  }
+  for(const s of [-1,1]){
+    b(sand,25+s*3.4,.21,92,.3,.44,13);
+    b(cream,25+s*3.1,.03,0,.09,.01,342);
+    b(cream,0,.029,-43+s*3.1,337,.01,.09)
+  }
+  fieldBatch(terrain);
+  const water=new T.ShaderMaterial({uniforms:{t:{value:0},sun:nature.day,sky:{value:nature.sky}},
+    vertexShader:'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
+    fragmentShader:`uniform float t,sun;uniform sampler2D sky;varying vec3 p;
+    void main(){vec2 q=p.xz*.6;float w=.038*sin(q.x+q.y*2.+t*1.6)+.02*cos(q.x*4.-q.y+t);
+      vec3 r=reflect(normalize(p-cameraPosition),normalize(vec3(w,1.,w*.7)));
+      vec3 col=texture2D(sky,vec2(atan(r.z,r.x)/6.283+.405,asin(clamp(r.y,0.,1.))/3.14159+.5)).rgb;
+      gl_FragColor=vec4((vec3(.055,.18,.19)+.58*col+max(w,0.)*1.2)*(.19+.81*sun),1.);}`});
+  for(const [x,z,w,h] of [[0,92,336,11],[-74,-67,46,32]]){
+    const o=mesh(district,z>0?new T.PlaneGeometry(w,h):new T.CircleGeometry(1,72),water,x,.014,z);
+    if(z<0)o.scale.set(w/2,h/2,1);o.rotation.x=-half;o.castShadow=false
+  }
+  function house(x,z,type){
+    const g=group(district,x,0,z),block=(...a)=>fBox(g,...a),factory=type===3,w=factory?15:8,h=factory?7:3.6;
+    buildings.push({x,z,g,w});obstacles.push({x,z,r:w*.55});
+    block(type===0?cream:metal,0,h/2,0,w,h,6);
+    block(sand,0,.25,0,w+.12,.5,6.12);
+    if(!type){
+      for(const s of [-1,1])block(tile,0,h+.76,s*1.75,w+.82,.23,4).rotation.x=.45*s;
+      block(wood,0,1.14,3.04,1.32,2.28,.2);
+      block(red,-2,4.35,-1,.6,2,.56)
+    }else{
+      block(cream,0,h,0,w+.4,.25,6.4);
+      block(metal,0,1.35,3.04,3.8,2.7,.1);
+      for(let j=0;j<9;j++)block(sand,0,.2+j*.29,3.11,3.8,.045,.02);
+      print(g,0,h-.43,3.08,w*.59,.54,fieldPlaces[type][2].toUpperCase(),'#ffedc8',0)
+    }
+    for(const s of [-1,1]){
+      block(wood,s*w*.35,1.69,3.045,1.48,1.53,.1);
+      block(glass,s*w*.35,1.69,3.11,1.31,1.37,.05);
+      block(cream,s*w*.35,1.69,3.16,.06,1.4,.04);
+      if(factory)for(let j=0;j<7;j++)cyl(g,j%2?cream:red,s*4,7+j*1.4,-1,.72,1.41);
+      if(type===1){block(metal,s*3,1.8,7,.16,3.6,.16);block(red,s*3,.74,7,.8,1.49,.6);block(cream,s*3,1.06,7.32,.56,.45,.04)}
+    }
+    if(type===1)block(red,0,3.53,7,10,.39,5);
+    fieldShadow(g,w*2,12);fieldBatch(g)
+  }
+  for(let i=0;i<4;i++)house(fieldPlaces[i][0],fieldPlaces[i][1],i);
+  for(let j=-2;j<3;j++)obstacles.push({x:-74+j*6,z:-67,r:14-Math.abs(j)*1.5});
+  house(-64,-36,0);house(-38,-36,0);house(-41,-52,0);house(-55,-52,0);
+  function wet(x,z){return Math.abs(z-92)<5.6&&Math.abs(x-25)>3.3||((x+74)/23)**2+((z+67)/16)**2<1}
+  function blocked(x,z,r){
+    return wet(x,z)||buildings.some(o=>Math.abs(o.x-x)<o.w/2+r&&Math.abs(o.z-z)<3+r)||
+      trees.some(o=>(o.x-x)**2+(o.z-z)**2<(.21+r)**2)
+  }
+  for(let i=0;i<620;i++){
+    const a=rand()*2*pi,d=26+rand()*141;
+    const x=i<85?-48+rand()*38-19:d*Math.cos(a),z=i<85?55+rand()*38-19:d*Math.sin(a);
+    if(Math.abs(x-25)<6||Math.abs(z+43)<7||Math.abs(z-92)<8||blocked(x,z,2.4)||Math.abs(x-37)<8&&Math.abs(z-26)<6)continue;
+    trees.push({x,z,h:4+rand()*8})
+  }
+  const needles=sheet(384,640,(c,W,H)=>{
+    const rng=fieldSeed(970);c.lineCap='round';
+    function branch(x,y,l,a,n){
+      const X=x+Math.cos(a)*l,Y=y+Math.sin(a)*l;
+      c.strokeStyle=['#86a669','#728952','#5d743d','#465933','#353f26'][n];c.lineWidth=n?2+n*1.35:1.55;
+      c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();
+      if(n)for(let i=0;i<6;i++){
+        const f=.17+i*.15;
+        branch(x+(X-x)*f,y+(Y-y)*f,l*(.48-.32*f)*(.65+.5*rng()),a+(i%2?1:-1)*(.46+rng()*.65),n-1)
+      }
+    }
+    for(let i=0;i<245;i++){
+      const y=20+535*i/245,s=i%2?1:-1;
+      branch(192,y,(13+y*.28)*(.32+rng()*.72),s>0?.16+rng()*.32:pi-.16-rng()*.32,3)
+    }
+  });
+  const dummy=new T.Object3D(),foliage=new T.MeshStandardMaterial({map:needles,side:T.DoubleSide,alphaTest:.39,roughness:1});
+  foliage.onBeforeCompile=s=>{
+    s.uniforms.breeze=water.uniforms.t;
+    s.vertexShader='uniform float breeze;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.x+=.028*(position.y+.54)*sin(breeze*1.6+instanceMatrix[3].x);')
+  };
+  const layers=[];
+  function instances(geom,mat,layer){
+    const obj=new T.InstancedMesh(geom,mat,trees.length);
+    trees.forEach(({x,z,h},i)=>{
+      const r=h*.56;
+      dummy.position.set(x,layer<0?h*.26:h*.54,z);
+      dummy.scale.set(layer<0?.17:r,layer<0?h*.52:h*.96,layer<0?.17:r);
+      dummy.rotation.y=x*3+layer*pi/3;dummy.updateMatrix();obj.setMatrixAt(i,dummy.matrix);
+      if(layer>=0)obj.setColorAt(i,new T.Color().setHSL(.28+rand()*.09,.24,.64+rand()*.26))
+    });district.add(obj);obj.frustumCulled=false;
+    layers.push({obj,layer,matrices:obj.instanceMatrix.array.slice(),colors:obj.instanceColor?.array.slice()})
+  }
+  instances(new T.CylinderGeometry(.62,1,1,7),wood,-1);
+  for(let l=0;l<3;l++)instances(new T.PlaneGeometry(1,1,1,2),foliage,l);
+  const shadows=new T.InstancedMesh(new T.PlaneGeometry(1,1),materialFieldShadow,trees.length);
+  trees.forEach(({x,z,h},i)=>{
+    dummy.position.set(x+h*.11,.05,z+h*.13);dummy.rotation.set(-half,0,-.52);
+    dummy.scale.set(h*.85,h*1.12,1);dummy.updateMatrix();shadows.setMatrixAt(i,dummy.matrix)
+  });
+  district.add(shadows);
+  function stream(p,quality){
+    // Compact the instance buffers around the observer. Far trees use a single crown.
+    for(const {obj,layer,matrices,colors} of layers){
+      const limit=[76,104,144,192][quality]*(layer===2?.41:layer===1?.71:1);
+      let count=0;
+      trees.forEach(({x,z},i)=>{
+        if((x-p.x)**2+(z-p.z)**2>limit*limit)return;
+        obj.instanceMatrix.array.set(matrices.subarray(i*16,i*16+16),count*16);
+        if(colors)obj.instanceColor.array.set(colors.subarray(i*3,i*3+3),count*3);
+        count++
+      });
+      obj.count=count;obj.instanceMatrix.needsUpdate=true;
+      if(colors)obj.instanceColor.needsUpdate=true
+    }
+  }
+  const mist=new T.FogExp2(0x95acb2,.0014),dust=new Float32Array(1500*3);
+  for(let i=0;i<dust.length;i++)dust[i]=rand()*28-14;
+  const rainGeo=new T.BufferGeometry();rainGeo.setAttribute('position',new T.BufferAttribute(dust,3));
+  const rain=new T.Points(rainGeo,new T.PointsMaterial({color:0xc2e4ff,size:.053,transparent:true,opacity:.73,depthWrite:false}));
+  district.add(rain);
+  const storm=new T.PointLight(0xcfe8ff,0,640);district.add(storm);
+  let dark=false,weather=0,clock=0,next=0;
+  function update(dt,t,p){
+    if(fieldPrefs.cycle){
+      hourSetting=(hourSetting+dt*.055)%24;clock+=dt;
+      if(clock>.16){nature.timeOfDay(hourSetting);clock=0}
+    }
+    dark=hourSetting<6.45||hourSetting>17.8;
+    weather=fieldPrefs.weather===4?Math.floor(t/65)%4:fieldPrefs.weather;
+    const gear=fieldPrefs.quality;
+    const fog=weather===2?.0034:weather===3?.002:weather===1?.00145:[.0017,.0012,.00094,.00072][gear];
+    mist.density+=(fog-mist.density)*Math.min(1,dt*1.5);
+    mist.color.setHex(dark?0x1e2c42:weather?0x8c9ca1:0x607e71);scene.fog=mist;
+    water.uniforms.t.value=windSetting?t:0;
+    if(t>=next){next=t+.48;stream(p,gear);for(const o of buildings)o.g.visible=Math.hypot(o.x-p.x,o.z-p.z)<[70,105,155,220][gear]}
+    rain.visible=weather===1||weather===3;storm.intensity=0;
+    if(rain.visible){
+      rain.position.set(p.x,6,p.z);rainGeo.setDrawRange(0,480+gear*330);
+      for(let i=1;i<dust.length;i+=3){dust[i]-=dt*17;if(dust[i]<-10)dust[i]+=25}
+      rainGeo.attributes.position.needsUpdate=true;
+      if(weather===3&&t%11.2<.17){storm.position.set(p.x+3,9,p.z);storm.intensity=58000}
+    }
+  }
+  function map(c,sx,sz,k,big){
+    c.fillStyle='#387d8e';c.fillRect(sx(-168),sz(86.5),336*k,11*k);c.beginPath();c.ellipse(sx(-74),sz(-67),23*k,16*k,0,0,pi*2);c.fill();
+    c.fillStyle='#9e9078';c.fillRect(sx(21.5),sz(-168),7*k,336*k);c.fillRect(sx(-168),sz(-46.5),336*k,7*k);
+    if(big)for(const [x,z,n] of fieldPlaces){c.fillStyle='#d5fff3';c.font='bold 17px Arial';c.textAlign='center';c.fillText(n,sx(x),sz(z)-17)}
+  }
+  function surface(x,z){return Math.abs(x-25)<3.5||Math.abs(z+43)<3.5?1:Math.abs(Math.hypot(x,z-33)-36)<2?2:0}
+  return {update,blocked,obstacles,map,surface,leave(){scene.fog=null;nature.timeOfDay(hourSetting)},get dark(){return dark},get rainy(){return rain.visible}}
+}

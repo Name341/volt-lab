@@ -351,7 +351,7 @@ function makeScene(canvas,onFrame){
   }
   function resize(){
     width=canvas.clientWidth;height=canvas.clientHeight;if(!width||!height)return;
-    renderer.setPixelRatio(Math.min(2,Math.max(1,window.devicePixelRatio||1),Math.max(1,Math.sqrt(2950000/(width*height)))));renderer.setSize(width,height,false);if(walking)render();else fit()
+    renderer.setPixelRatio(Math.min(walking?[.8,1,1.5,2][fieldPrefs.quality]:2,Math.max(1,window.devicePixelRatio||1),Math.max(1,Math.sqrt(2950000/(width*height)))));renderer.setSize(width,height,false);if(walking)render();else fit()
   }
   function pointRay(x,y){
     ray.setFromCamera(new T.Vector2(x/width*2-1,1-y/height*2),camera)
