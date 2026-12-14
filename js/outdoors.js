@@ -10,10 +10,68 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
   const wood=load('wood',true),grain=load('grain'),sky=load('noon');
   const U={pano:{value:sky},sunDir:{value:vec()},day:{value:1},golden:{value:0},night:{value:0},
     time:{value:0},wind:{value:1},tableSize:{value:new T.Vector2(9,5.4)},floorY:{value:floorY}};
+  U.explore={value:0};U.offset={value:new T.Vector2()};U.meadows={value:null};
+  // A fixed grass texture beneath the moving tufts prevents the distant
+  // panorama from sliding over the ground when travelling in the van.
+  function meadowTile(){
+    const t=sheet(512,512,c=>{
+      c.fillStyle='#84944a';c.fillRect(0,0,512,512);
+      for(let j=0;j<39000;j++){
+        const x=rand()*512,y=rand()*512,s=rand()*6.28,d=rand()*13+2;
+        c.strokeStyle=['#536927','#b9ac58','#a0ac70','#3a5825','#7f853c','#b2b974'][j%6];
+        c.globalAlpha=rand()*.57+.16;c.lineWidth=.5+rand()*2.2;
+        c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(s)*d,y+Math.sin(s)*d);c.stroke()
+      }
+    });
+    t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t
+  }
+  U.cover={value:null};U.coverAt={value:new T.Vector2()};
+  function contactMap(origin,car,bench,animals){
+    if(!U.cover.value){
+      const texture=sheet(384,384,()=>{});
+      texture.colorSpace=T.NoColorSpace;texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
+      U.cover.value=texture
+    }
+    const map=U.cover.value,c=map.image.getContext('2d');
+    const ox=Math.round(origin.x),oz=Math.round(origin.z);
+    U.coverAt.value.set(ox*10,oz*10);
+    c.setTransform(12,0,0,-12,192-ox*12,192+oz*12);
+    c.fillStyle='white';c.fillRect(ox-17,oz-17,34,34);
+    const pen=c.createRadialGradient(0,0,.1,0,0,1);
+    pen.addColorStop(0,'#000');pen.addColorStop(.52,'#000b');pen.addColorStop(1,'#0000');
+    c.fillStyle=pen;
+    function spot(x,z,r,d,rot,alpha){
+      c.save();c.translate(x,z);c.rotate(rot);c.scale(r,d);c.globalAlpha=alpha;
+      c.fillRect(-1,-1,2,2);c.restore()
+    }
+    const dir=U.sunDir.value;
+    spot(0,0,hw*.18,hd*.19,0,.55);
+    spot(bench.x,bench.z,1.56,1,0,.61);
+    const {x,z}=car.position;
+    spot(x,z,1.75,3.54,-car.rotation.y,.89);
+    spot(x-dir.x*.94,z-dir.z*.94,1.57,3.13,-car.rotation.y,.55);
+    for(const a of animals){
+      if(Math.abs(a.x-ox)>18||Math.abs(a.z-oz)>18)continue;
+      const k=a.k;
+      spot(a.x,a.z,1.28*k,k*.52,a.yaw,.42);
+      spot(a.x-dir.x*k*.79,a.z-dir.z*k*.79,1.14*k,k*.47,a.yaw,.51)
+    }
+    map.needsUpdate=true
+  }
   const shared=`
     uniform sampler2D pano;
     uniform vec3 sunDir;
-    uniform float day,golden,night;
+    uniform float day,golden,night,explore;
+    uniform sampler2D meadows,cover;
+    uniform vec2 coverAt;
+    float lane(vec2 p){
+      float a=length(p-vec2(0.,330.))-360.;
+      return abs(abs(a)-8.6);
+    }
+    float shadeAt(vec2 xz){
+      vec2 uv=(xz-coverAt)/320.;
+      return mix(.29+.71*texture2D(cover,uv+.5).r,1.,smoothstep(.415,.492,max(abs(uv.x),abs(uv.y))));
+    }
     const float PI=3.14159265;
     vec2 polar(vec3 d){return vec2(atan(d.z,d.x)/(2.*PI)+.405,asin(clamp(d.y,-1.,1.))/PI+.5);}
     float hash(vec2 p){return fract(sin(dot(mod(p,4096.),vec2(12.9898,78.233)))*43758.5453);}
@@ -50,6 +108,21 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
         vec3 d=normalize(vec3(pos.x,-14.,pos.z));vec3 c=texture2D(pano,polar(d)).rgb;
         float v=smoothstep(22.,82.,length(pos.xz));
         c=mix(c*vec3(.67,.77,.57),c,v);
+        if(explore>.5){
+          vec3 q=pos-cameraPosition;
+          vec2 uv=pos.xz*.052;
+          float meadowShade=sin(uv.x*1.6+cos(uv.y*1.3))*sin(uv.y*.6+sin(uv.x*.57))*.1+.91;
+          vec3 grass=texture2D(meadows,uv).rgb*vec3(.75,.905,.64)*meadowShade;
+          grass*=.8+texture2D(meadows,uv*.14).g*.35;
+          float dist=length(q.xz);
+          grass=mix(grass,vec3(.39,.46,.256)*meadowShade,.19+smoothstep(66.,229.,dist)*.25);
+          float d=lane(pos.xz);
+          vec3 soil=texture2D(meadows,uv*1.6).rgb;
+          float pathMix=(1.-smoothstep(.76,3.8+3.1*soil.g,d))*smoothstep(.16,.71,soil.g);
+          grass=mix(grass,vec3(.69,.535,.334)*(.73+.67*soil.r),pathMix);
+          grass*=shadeAt(pos.xz);
+          c=mix(grass,texture2D(pano,polar(normalize(q))).rgb,smoothstep(200.,765.,dist));
+        }
         gl_FragColor=vec4(grade(c),1.);
       }`}));
   grassland.rotation.x=-half;grassland.position.y=floorY;scene.add(grassland);
@@ -115,6 +188,54 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
         gl_FragColor=vec4(grade(mix(col,background,farMix)),1.);
       }`}));
   greenery.frustumCulled=false;scene.add(greenery);
+  let movingGrass;
+  function roam(on,p){
+    if(on&&!U.meadows.value)U.meadows.value=meadowTile();
+    if(on&&!movingGrass){
+      const shape=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1,1,2)),data=[];
+      for(let j=0;j<(coarse?13200:22800);j++)data.push(rand(),rand(),rand()*pi*2,rand());
+      shape.setAttribute('blade',new T.InstancedBufferAttribute(new Float32Array(data),4));shape.instanceCount=data.length/4;
+      const mat=new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,
+        vertexShader:`
+         attribute vec4 blade;
+         varying vec2 tex;varying float tone,dist,root;varying vec2 worldXZ;varying float jitter;
+         uniform float time,wind,floorY;uniform vec2 offset;
+         void main(){
+           float grid=blade.w<.53?68.:190.;
+           vec2 p=mod(blade.xy*grid-offset+grid*.5,grid)+offset-grid*.5;
+           float r=length(p-offset);dist=1.-smoothstep(.21,.5,r/grid);
+           worldXZ=p;jitter=fract(blade.z*61.03);
+           float t=uv.y;tex=uv;
+           float clump=.55+.45*sin(.159*p.x+sin(.22*p.y))*sin(.123*p.y);
+           float h=(.89+clump*1.31+fract(blade.w*2.)*.94)*mix(.67,1.,smoothstep(8.,45.,length(p)));
+           h*=.44+.56*dist;
+           h*=.035+.965*smoothstep(1.7,4.7,abs(abs(length(p-vec2(0.,330.))-360.)-8.6));
+           float sway=t*t*wind*h*(.13+.2*sin(time*2.+p.x*.37+p.y*.23));
+           vec2 v=p+vec2(cos(blade.z),sin(blade.z))*position.x*h*(grid>100.?1.98:1.19)+vec2(sway,sway*.4);
+           tone=clump*.23+.73+cos(blade.z)*.11;root=length(p);
+           gl_Position=projectionMatrix*viewMatrix*vec4(v.x,floorY-.17+h*t,v.y,1.);
+         }`,
+        fragmentShader:shared+`
+         varying vec2 tex;varying float tone,dist,root;uniform sampler2D tuft;
+         varying vec2 worldXZ;varying float jitter;
+         void main(){
+           float sides=1.-smoothstep(.25,.5,abs(tex.x-.5));
+           vec4 c=texture2D(tuft,tex);
+           if(c.a*sides*dist<.27+jitter*.17)discard;
+           vec3 leaf=mix(vec3(.15,.265,.067),vec3(.67,.744,.321),pow(tex.y,.84));
+           leaf=mix(leaf,vec3(.85,.73,.365),smoothstep(.10,.21,c.g-c.b));
+           vec3 floorTint=texture2D(meadows,worldXZ*.052).rgb*vec3(.74,.87,.61);
+           vec3 stems=mix(floorTint,leaf*tone*(.45+.84*c.g),smoothstep(.03,.46,tex.y)*dist);
+           stems*=.87+.22*jitter;
+           gl_FragColor=vec4(grade(stems*shadeAt(worldXZ)),1.);
+         }`});
+      movingGrass=new T.Mesh(shape,mat);movingGrass.frustumCulled=false;scene.add(movingGrass)
+    }
+    U.explore.value=on?1:0;greenery.visible=!on;
+    if(movingGrass)movingGrass.visible=on;
+    if(p)U.offset.value.set(p.x,p.z);
+    const f=on?10:1;grassland.scale.set(f,f,1)
+  }
   const table=group(scene),topMat=new T.MeshStandardMaterial({map:wood,normalMap:grain,normalScale:new T.Vector2(.55,.55),roughness:.52,color:0xfff2d6});
   topMat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -168,5 +289,5 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
     renderer.shadowMap.needsUpdate=true;invalidate()
   }
   size(hw,hd);
-  return {size,timeOfDay,update(t){U.time.value=t},get bounds(){return [hw,hd]},wind(v){U.wind.value=v}}
+  return {size,timeOfDay,roam,contactMap,sky,day:U.day,topMat,update(t){U.time.value=t},get bounds(){return [hw,hd]},wind(v){U.wind.value=v}}
 }

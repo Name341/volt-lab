@@ -152,7 +152,7 @@ function makeScene(canvas,onFrame){
   const ray=new T.Raycaster(),floor=new T.Plane(vec(0,1,0),0);
   let world=group(scene),parts={},pins={},wires={},spots={},width=1,height=1;
   let target=vec(0,.68,0),yaw=.23,pitch=.86,zoom=1,dist=32,center=[0,0],pending=false;
-  let nature,walking=false,eye=vec(),angle=0,tilt=-.46,hour=10.5,windOn=true,last=0,animateAt=0,walkDist=0;
+  let nature,field,walking=false,eye=vec(),hour=10.5,windOn=true,last=0,animateAt=0;
   let movement=new Set(),flowOn=false,flowModel,flowResult,flowDt=0;
   const markers=currentMarkers(scene);
   function updateFlow(){markers.rebuild(flowModel,flowResult,wires,pins)}
@@ -169,37 +169,25 @@ function makeScene(canvas,onFrame){
   function setHour(t){hour=t;nature.timeOfDay(t)}
   function setWind(v){windOn=v;nature.wind(v?1:0);render()}
   function walk(on){
-    walking=on;movement.clear();
+    movement.clear();
     if(on){
-      const [w,d]=nature.bounds;
-      eye.set(0,7.3,d+(width<height?16:9.6));angle=0;tilt=width<height?-.30:-.309;
-    }else{camera.fov=26;camera.clearViewOffset()}
+      if(!field)field=createField({scene,camera,canvas,nature,movement,eye});
+      walking=true;field.enter()
+    }else{
+      walking=false;field?.leave();camera.fov=26;camera.clearViewOffset()
+    }
     render()
   }
-  function look(dx,dy){
-    angle-=dx*.0046;tilt=Math.min(1.34,Math.max(-1.5,tilt-dy*.0046));render()
-  }
+  function look(dx,dy){field?.look(dx,dy);render()}
   function tick(t){
     requestAnimationFrame(tick);
     const dt=Math.max(0,Math.min(.075,(t-last)/1000));last=t;
     if(document.hidden||canvas.clientWidth<1)return;
     const active=walking&&movement.size;
-    if(active){
-      const ax=+movement.has('d')-movement.has('a'),az=+movement.has('s')-movement.has('w');
-      let step=dt*12.2/Math.max(1,Math.hypot(ax,az));
-      const [w,d]=nature.bounds,sw=w+1.4,sd=d+1.4;
-      const limit=Math.max(31,sw+15,sd+17);
-      let nx=T.MathUtils.clamp(eye.x+(ax*Math.cos(angle)+az*Math.sin(angle))*step,-limit,limit);
-      let nz=T.MathUtils.clamp(eye.z+(-ax*Math.sin(angle)+az*Math.cos(angle))*step,-limit,limit);
-      if(Math.abs(nx)>=sw||Math.abs(eye.z)>=sd)eye.x=nx;
-      if(Math.abs(nz)>=sd||Math.abs(eye.x)>=sw)eye.z=nz;
-      walkDist+=dt*8;eye.y=7.3+Math.sin(walkDist)*.075;
-      angle+=(+movement.has('left')-movement.has('right'))*dt*1.77;
-      tilt=T.MathUtils.clamp(tilt+(+movement.has('up')-movement.has('down'))*dt*1.4,-1.5,1.34)
-    }
+    if(walking)field.step(dt,modal.open);
     const animating=flowOn&&markers.count;
     flowDt=Math.min(.09,flowDt+dt);
-    if(active||(animating||windOn)&&t-animateAt>=(animating?20:walking?28:59)){
+    if(active||(animating||windOn||walking)&&t-animateAt>=(animating?20:walking?28:59)){
       nature.update(t/1000);animateAt=t;
       if(!pending){if(walking)updateCam();paint()}
     }
@@ -310,11 +298,7 @@ function makeScene(canvas,onFrame){
     render()
   }
   function updateCam(){
-    if(walking){
-      camera.clearViewOffset();camera.fov=width<height?76:62;camera.aspect=width/height;
-      camera.position.copy(eye);camera.rotation.order='YXZ';camera.rotation.set(tilt,angle,0,'YXZ');
-      camera.updateProjectionMatrix();camera.updateMatrixWorld();return
-    }
+    if(walking){field.present();return}
     const dir=vec(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
     camera.position.copy(target).addScaledVector(dir,dist/zoom);camera.up.set(0,1,0);camera.lookAt(target);
     camera.aspect=width/height;camera.setViewOffset(width,height,-center[0]-revealOffset[0],-center[1]-revealOffset[1],width,height);
@@ -395,7 +379,7 @@ function makeScene(canvas,onFrame){
     target.add(d);updateCam();render()
   }
   function magnify(r){zoom=Math.min(6,Math.max(.23,zoom*r));updateCam();render()}
-  return {thumbnails,build,resize,move,reveal,setFlow,showInstant,get flowing(){return flowOn&&markers.count>0},curveWire,setHour,setWind,walk,look,movement,get walking(){return walking},get eye(){return eye},hit,groundAt,render,fit,orbit,pan,magnify,
+  return {thumbnails,build,resize,move,reveal,setFlow,showInstant,get flowing(){return flowOn&&markers.count>0},curveWire,setHour,setWind,walk,look,movement,get walking(){return walking},get field(){return field},get eye(){return eye},hit,groundAt,render,fit,orbit,pan,magnify,
     get spots(){return spots}, get target(){return target},get zoom(){return zoom},get yaw(){return yaw},
     get canvas(){return canvas}}
 }

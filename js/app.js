@@ -379,7 +379,7 @@ $('#help').onclick=()=>showDialog('Как собрать цепь',
  '<p><b>Монтаж.</b> Начните с примера или создайте новую цепь через значок папки. Нажмите на компонент в библиотеке, затем перетащите деталь за корпус. На компьютере её также можно перетащить из библиотеки.</p>'+
  '<p><b>Провод.</b> Нажмите на клемму одной детали, затем на другую. Для подсветки всех клемм выберите инструмент «Провод». К одной клемме можно подвести несколько проводов. Пересечение проводов само по себе контакта не создаёт. Чтобы заменить соединение, в свойствах детали откройте «Подключения», нажмите «Перенести» и выберите другую клемму. Нажатие на фон отменяет перенос.</p>'+
  '<p><b>Свойства.</b> Выберите корпус детали, чтобы поменять номинал или состояние ключа. Для удаления выберите деталь или провод и нажмите на корзину. Чтобы переключить ключ, также можно дважды нажать на него.</p>'+
- '<p><b>Прогулка.</b> Нажмите на следы или используйте WASD. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Для возврата нажмите «К сборке» или Esc. Время суток и ветер доступны по значку шестерёнки.</p>'+
+ '<p><b>Прогулка.</b> Нажмите на следы или используйте WASD. Клавиша E открывает стол снаряжения, F — вход и выход из УАЗа, M — карту. Пробел даёт световой импульс или тормозит машину. C меняет вид камеры в машине, H включает гудок, Q убирает или возвращает прибор. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Для возврата нажмите «К сборке» или Esc. Время суток и ветер доступны по значку шестерёнки.</p>'+
  '<p><b>Обзор.</b> Тяните за фон, чтобы повернуть камеру. Используйте колесо мыши или два пальца для масштаба. Сдвиг поля доступен правой кнопкой мыши или инструментом с ладонью. Чтобы изогнуть провод, потяните за его середину.</p>'+
  '<p><b>Диод.</b> В примере «Диод и направление тока» выберите диод и нажмите «Сменить полярность». Идеальный диод пропускает ток от анода к катоду без падения напряжения. Полоска на корпусе обозначает катод.</p>'+
  '<p><b>Направление тока.</b> Кнопка «Показать ток» запускает расчёт и показывает условное направление тока. Во внешней цепи он идёт от плюса к минусу. Чем больше ток в ветви, тем быстрее движутся маркеры. Их скорость условна. При нулевом или неопределённом токе маркеров нет.</p>'+
@@ -423,7 +423,8 @@ window.addEventListener('keydown',e=>{
   }
   if(editor.walking){
     if(e.code==='Escape')walking(false);
-    if(e.code.startsWith('Arrow'))editor.movement.add(e.code.slice(5).toLowerCase());
+    else if(e.code.startsWith('Arrow'))editor.movement.add(e.code.slice(5).toLowerCase());
+    else if(!e.altKey&&!e.ctrlKey&&!e.metaKey)editor.field.key(e);
     e.preventDefault();return
   }
   let key=e.code,cmd=e.ctrlKey||e.metaKey;
@@ -445,7 +446,7 @@ canvas.onwheel=e=>{e.preventDefault();if(editor.walking)return;editor.magnify(Ma
 canvas.onpointerdown=e=>{
   canvas.setPointerCapture(e.pointerId);
   const a=pointer(e);fingers.set(e.pointerId,a);
-  if(editor.walking){drag={action:'look',last:a};return}
+  if(editor.walking){drag={action:'look',last:a,start:a,handle:e.pointerId,btn:e.button};return}
   if(fingers.size>1){drag=null;return}
   const hand=e.button!==0||tool==='pan'||e.shiftKey;
   const h=hand?{}:editor.hit(a.x,a.y,e.pointerType!=='mouse',e.altKey);
@@ -456,7 +457,13 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointermove=e=>{
   const q=pointer(e);
-  if(editor.walking){if(drag?.action==='look'){editor.look(q.x-drag.last.x,q.y-drag.last.y);drag.last=q}return}
+  if(editor.walking){
+    if(drag?.action==='look'&&drag.handle===e.pointerId){
+      if(distance(drag.start,q)>5)drag.moved=true;
+      editor.look(q.x-drag.last.x,q.y-drag.last.y);drag.last=q
+    }
+    return
+  }
   if(fingers.size>1){
     const old=[...fingers.values()];fingers.set(e.pointerId,q);
     let nn=[...fingers.values()];
@@ -488,7 +495,16 @@ canvas.onpointermove=e=>{
   d.moved=true
 };
 canvas.onpointerup=e=>{
-  fingers.delete(e.pointerId);if(editor.walking){drag=null;return}if(!drag)return;
+  fingers.delete(e.pointerId);
+  if(editor.walking){
+    if(drag?.handle===e.pointerId){
+      const q=pointer(e);
+      if(!drag.moved&&drag.btn===0&&distance(q,drag.start)<7)editor.field.tap(q.x,q.y);
+      drag=null
+    }
+    return
+  }
+  if(!drag)return;
   let d=drag;drag=null;
   if(d.moved){
     if(['move','bend'].includes(d.action)){remember(d.snap);save();tools();inspect()}
@@ -514,13 +530,15 @@ canvas.ondblclick=e=>{
 function walking(on){
   picked=fromPin=rewire=hover=drag=null;fingers.clear();notify('');insp.hidden=true;
   document.body.classList.toggle('walking',on);$('#walkUI').hidden=!on;
-  editor.walk(on);tools()
+  editor.walk(on);tools();editor.resize();
+  all('[data-dir]').forEach(b=>b.classList.remove('active'))
 }
 $('#walk').onclick=()=>walking(true);
 $('#backTable').onclick=()=>walking(false);
 $('#viewTable').onclick=()=>editor.walk(true);
 window.addEventListener('keyup',e=>{
   if(!editor)return;
+  editor.field?.release(e);
   editor.movement.delete(e.code.replace(/^(Key|Arrow)/,'').toLowerCase())
 });
 window.addEventListener('blur',()=>editor?.movement.clear());
