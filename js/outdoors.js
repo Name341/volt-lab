@@ -51,10 +51,12 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
     spot(x,z,1.75,3.54,-car.rotation.y,.89);
     spot(x-dir.x*.94,z-dir.z*.94,1.57,3.13,-car.rotation.y,.55);
     for(const a of animals){
+      if(a.life==='collected')continue;
       if(Math.abs(a.x-ox)>18||Math.abs(a.z-oz)>18)continue;
       const k=a.k;
       spot(a.x,a.z,1.28*k,k*.52,a.yaw,.42);
-      spot(a.x-dir.x*k*.79,a.z-dir.z*k*.79,1.14*k,k*.47,a.yaw,.51)
+      const delta=a.life==='roaming'?.79:.17;
+      spot(a.x-dir.x*k*delta,a.z-dir.z*k*delta,1.14*k,k*.47,a.yaw,.51)
     }
     map.needsUpdate=true
   }

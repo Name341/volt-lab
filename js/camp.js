@@ -193,41 +193,84 @@ function fieldVan(parent,nature){
   return {root,update}
 }
 
-// Fictional light taggers use coloured cells, the same theme as the laboratory.
-const pulseKits=[
-  {name:'Искра',color:0x24e6fc,trim:0x117d97,limit:24,delay:.24,reach:35,noise:24,arc:.016,detail:'Короткая вспышка · 24 заряда'},
-  {name:'Волна',color:0xffae35,trim:0xe37819,limit:12,delay:.86,reach:47,noise:39,arc:.052,detail:'Широкий импульс · 12 зарядов'}
+// Original, non-functional props. The same solid artwork is used on the
+// wooden bench, in the selection screen and in the foreground.
+const huntingKits=[
+  {name:'Янтарь',color:0xc38a4a,limit:12,delay:.72,reach:48,noise:46,detail:'Охотничье ружьё · Орех'},
+  {name:'Сумрак',color:0x7d9784,limit:16,delay:.48,reach:48,noise:46,detail:'Охотничье ружьё · Графит'}
 ];
-function lightTagger(parent,id){
-  const k=pulseKits[id],g=group(parent),shell=material(id?0x374155:0xe4ebe6,.41,.286),color=material(k.trim,.4,.32);
-  const energy=material(k.color,.24,.19,{emissive:k.color,emissiveIntensity:1.04});
-  const band=material(0x192331,.51,.28);
-  const b=(...a)=>fBox(g,...a);
-  b(band,0,0,-.078,.143,.122,.346,.042);
-  b(shell,0,0,-.029,.146,.136,.207,.04);
-  b(color,0,.007,-.132,.158,.131,.054,.021);
-  b(energy,0,.043,-.139,.162,.024,.016,.005);
-  b(band,0,-.059,.087,.113,.07,.224,.029);
-  b(shell,0,-.071,.177,.125,.12,.064,.023);
-  b(color,0,-.044,.189,.089,.133,.067,.022);
-  for(const s of [-1,1]){
-    b(color,.064*s,.005,-.011,.023,.08,.134,.009);
-    for(let i=0;i<4;i++)b(energy,.077*s,.01,-.072+i*.028,.007,.024,.009,.003);
-    b(shell,.066*s,.041,-.183,.029,.054,.156,.013)
+let walnutSkin;
+function fieldWalnut(){
+  if(!walnutSkin){
+    const map=sheet(512,256,(c,w,h)=>{
+      const r=fieldSeed(419);
+      c.fillStyle='#8c4524';c.fillRect(0,0,w,h);
+      for(let i=0;i<1150;i++){
+        c.strokeStyle=['#5f2a17','#d08544','#482519','#c37746'][i%4];
+        c.globalAlpha=.12+.21*r();c.lineWidth=.46+r()*1.7;
+        const y=r()*h,q=y*.046;c.beginPath();c.moveTo(-2,y);
+        c.bezierCurveTo(100,y+19*Math.sin(q),310,y+21*Math.sin(q*.44),w+1,y+3*r());c.stroke()
+      }
+    });
+    map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1.7,3.8);
+    walnutSkin=new T.MeshStandardMaterial({map,roughness:.36,metalness:.15})
   }
-  const front=id?-.338:-.269;
-  for(let i=0;i<(id?5:3);i++){
-    const o=ring(g,i%2?energy:color,0,0,front+.029*i,id?.108:.079,.012);
-    o.rotation.x=0
-  }
-  const lens=cyl(g,energy,0,0,front+.022,id?.083:.057,.029);lens.rotation.x=half;
-  b(band,0,.067,.008,.087,.022,.111,.01);
-  b(energy,0,.08,.011,.058,.004,.073,.002);
-  fieldBatch(g);return g
+  return walnutSkin
 }
-function kitBench(parent,wood){
+function huntingProp(parent,id,nature){
+  const g=group(parent),skin=id?material(0x364438,.21,.56):fieldWalnut(),
+    blueSteel=material(id?0x23282d:0x322f2c,.72,.28),accent=material(huntingKits[id].color,.64,.34),
+    black=material(0x121619,.37,.45);
+  // Reflect the same sky as the windows, with a satin finish and fine surface grain.
+  blueSteel.onBeforeCompile=shader=>{
+    shader.uniforms.fieldSky={value:nature.sky};shader.uniforms.lightLevel=nature.day;
+    shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlocalPos=position;');
+    shader.fragmentShader='varying vec3 localPos; uniform sampler2D fieldSky; uniform float lightLevel;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 vdir=normalize(vViewPosition);
+      vec3 reflected=inverseTransformDirection(reflect(-vdir,normal),viewMatrix);
+      vec2 uvSky=vec2(atan(reflected.z,reflected.x)/6.2831853+.405,asin(clamp(reflected.y+.023,-1.,1.))/3.14159265+.5);
+      vec3 env=texture2D(fieldSky,uvSky,3.).rgb;
+      float grazing=pow(1.-clamp(dot(vdir,normal),0.,1.),3.);
+      vec3 grain=floor(localPos*vec3(3011.,3673.,933.));
+      float brush=fract(sin(dot(mod(grain,151.),vec3(12.71,45.55,3.8)))*24698.35);
+      outgoingLight+=env*env*vec3(.09,.115,.143)*(.27+.93*grazing)*(.1+.9*lightLevel);
+      outgoingLight*=.92+.16*brush;
+      #include <opaque_fragment>`)
+  };
+  const relief=(mat,points,depth,soft=.006,off=0)=>{
+    const shape=new T.Shape(points.map(p=>new T.Vector2(...p)));shape.closePath();
+    const geom=geo('hunt.'+points.join()+'_'+depth,()=>new T.ExtrudeGeometry(shape,{depth,bevelEnabled:true,
+      bevelSize:soft,bevelThickness:soft,bevelSegments:3,steps:1}));
+    const m=mesh(g,geom,mat,off-depth/2,0,0);m.rotation.y=half
+  };
+  relief(skin,[[-.447,-.126],[-.457,.006],[-.292,.01],[-.203,-.012],[-.118,.021],[.055,.019],
+    [.07,-.044],[-.128,-.046],[-.178,-.067],[-.222,-.051],[-.29,-.075]],.066,.009);
+  relief(black,[[-.474,-.124],[-.48,.006],[-.457,.008],[-.447,-.128]],.073,.005);
+  relief(blueSteel,[[-.14,-.043],[-.136,.032],[-.08,.051],[.107,.046],[.148,.004],[.105,-.051],[-.05,-.055]],.081,.008);
+  relief(skin,[[.089,-.046],[.131,.014],[.337,.011],[.373,-.005],[.354,-.032],[.236,-.044]],.069,.007);
+  relief(blueSteel,[[.065,.009],[.074,.042],[.673,.034],[.673,.012]],id?.035:.042,.006);
+  relief(black,[[.122,.044],[.656,.036],[.658,.04],[.137,.05]],.013,.002);
+  relief(blueSteel,[[-.074,-.045],[-.055,-.092],[.038,-.092],[.071,-.046]],.022,.004);
+  for(const s of [-1,1]){
+    relief(accent,[[-.113,-.028],[-.093,-.012],[-.031,-.018],[.042,.016],[-.029,-.028]],.001,.001,.05*s);
+    for(let i=0;i<6;i++)fBox(g,id?black:blueSteel,.041*s,-.013,-.179-i*.022,.003,.032,.006,.001).rotation.x=.29;
+    for(let z of [.081,-.06])cyl(g,accent,.049*s,.013,z,.005,.006,half,.005,12)
+  }
+  if(id){
+    relief(black,[[-.138,-.036],[-.081,-.042],[-.13,-.166],[-.186,-.154]],.041,.008);
+    relief(blueSteel,[[-.145,.037],[-.11,.072],[.027,.073],[.047,.042]],.052,.005);
+    fBox(g,accent,0,.07,.104,.045,.009,.029,.003)
+  }else{
+    fBox(g,accent,0,.037,.119,.078,.006,.012,.002);
+    fBox(g,accent,0,.019,-.345,.077,.009,.012,.002)
+  }
+  fieldBatch(g);
+  return g
+}
+function kitBench(parent,nature){
+  const wood=nature.topMat;
   const holder=group(parent),g=group(holder),tools=[];holder.userData.items=tools;
-  const trim=material(0x354539,.29,.45),foam=material(0x1d2b35,.1,.76);
+  const trim=material(0x354539,.29,.45),foam=material(0x27342d,.06,.86);
   const b=(...a)=>fBox(g,...a);
   for(const x of [-.753,.753])for(const z of [-.348,.348]){
     b(trim,x,.417,z,.055,.817,.055,.006);b(bakelite,x,.059,z,.064,.116,.064,.006)
@@ -235,25 +278,21 @@ function kitBench(parent,wood){
   for(const z of [-.39,.39])b(trim,0,.749,z,1.71,.12,.049,.008);
   b(wood,0,.836,0,1.77,.073,.919,.024);
   b(trim,0,.773,.446,1.709,.151,.045,.009);
-  print(g,0,.769,.471,1.302,.112,'ПОЛЕВАЯ ЛАБОРАТОРИЯ','#fff8d5',0);
+  print(g,0,.769,.471,1.263,.113,'ОХОТНИЧИЙ ЛАГЕРЬ','#fff5cd',0);
+  b(foam,-.163,.887,.011,1.36,.031,.804,.012);
   for(const i of [0,1]){
-    const x=(i?1:-1)*.434,k=pulseKits[i];
-    b(foam,x,.892,.092,.818,.039,.517,.015);
-    b(material(k.trim,.24,.33),x,.917,.32,.771,.011,.021,.005);
-    const item=lightTagger(holder,i);tools.push(item);item.position.set(x+.038,1.03,.095);item.rotation.y=1.36;
-    const c=material(k.color,.25,.23,{emissive:k.color,emissiveIntensity:.31});
-    b(foam,x,.937,-.297,.561,.12,.18,.018);
-    for(let j=0;j<7;j++){
-      const off=x+(j-3)*.07;
-      cyl(g,metalCell,off,1.033,-.297,.026,.13,0,.026,10);
-      cyl(g,c,off,1.095,-.297,.027,.063,0,.027,10)
-    }
-    print(g,x,.94,-.199,.443,.078,k.name.toUpperCase(),'#e8ebee',0)
+    const z=i?-.179:.216,k=huntingKits[i];
+    const item=huntingProp(holder,i,nature);tools.push(item);
+    item.position.set(-.053,.963,z);item.rotation.set(0,half-.054,half);
+    const c=material(k.color,.21,.63);
+    b(c,.691,.98,z,.275,.205,.28,.014);
+    b(foam,.691,1.051,z,.283,.043,.291,.007);
+    print(g,.691,.971,z+.143,.253,.057,k.name.toUpperCase(),'#fff5cd',0);
+    print(g,.691,1.085,z,.236,.093,'× '+k.limit,'#fff5cd');
+    for(let x of [-.365,.197])b(trim,x,.92,z,.056,.046,.262,.011)
   }
   fieldShadow(g,3.54,2.4);fieldBatch(g);return holder
 }
-const metalCell=material(0x9ca7a8,.73,.32);
-
 
 // Separate cab interior in the moving vehicle's frame.
 function vanCab(parent){

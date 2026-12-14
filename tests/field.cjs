@@ -5,7 +5,7 @@ const {animalSimulation,species}=api;
 const distant={x:120,z:120,speed:0};
 const ids=['deer','roe','wolf','bear','fox','hare'];
 assert.deepEqual(Array.from(species,s=>s.id),ids);
-for(const event of ['engine','horn','pulse']){
+for(const event of ['engine','horn','shot']){
   const sim=animalSimulation();
   assert.equal(sim.all.length,19);
   assert.equal(sim.sound(-200,188,event,30),0);
@@ -25,8 +25,8 @@ for(const event of ['engine','horn','pulse']){
 }
 {
  const sim=animalSimulation(),stag=sim.all[0];
- sim.sound(stag.x,stag.z,'pulse',.5);
- assert.equal(sim.all[1].heard,'pulse');
+ sim.sound(stag.x,stag.z,'shot',.5);
+ assert.equal(sim.all[1].heard,'shot');
  assert.equal(sim.all[3].heard,null);
  assert.equal(sim.all.find(a=>a.kind===3).heard,null)
 }
@@ -43,4 +43,35 @@ for(const event of ['engine','horn','pulse']){
     }
   }
 }
-console.log('OK: 6 species, 19 individual reactions to motor, horn and pulse, herds, recovery, bounds and obstacles');
+{
+  const sim=animalSimulation(), start=sim.all.map(a=>[a.x,a.z]);
+  const fallen=ids.map(id=>sim.all.find(a=>a.spec.id===id));
+  for(const a of fallen){
+    assert.ok(sim.down(a));
+    assert.equal(a.life,'falling');
+    assert.equal(sim.down(a),false);
+    assert.equal(sim.collect(a,a),false);
+  }
+  for(let n=0;n<30;n++)sim.step(.05,distant,[]);
+  const atRest=fallen.map(a=>[a.x,a.z]);
+  sim.sound(0,0,'shot',200);
+  for(let n=0;n<300;n++)sim.step(.05,distant,[]);
+  for(const a of fallen){
+    assert.equal(a.heard,null);
+    assert.equal(a.life,'down');
+    assert.equal(sim.down(a),false);
+    assert.deepEqual([a.x,a.z],atRest[a.kind]);
+    assert.equal(sim.collect(a,distant),false);
+    assert.ok(sim.collect(a,{x:a.x+1,z:a.z}));
+    assert.equal(a.life,'collected');
+    assert.equal(sim.collect(a,a),false);
+    assert.equal(sim.down(a),false)
+  }
+  for(const a of sim.all)sim.down(a);
+  for(let n=0;n<30;n++)sim.step(.05,distant,[]);
+  assert.equal(sim.sound(0,0,'shot',200),0);
+  sim.reset();
+  assert.ok(sim.all.every(a=>a.life==='roaming'&&!a.fall&&!a.heard));
+  assert.deepEqual(sim.all.map(a=>[a.x,a.z]),start)
+}
+console.log('OK: 6 species, 19 individual reactions to motor, horn and shot, herds, recovery, bounds, obstacles, falls, trophy collection and restart');

@@ -90,11 +90,13 @@ function wildlifeModel(index){
   span(head,muzzle,[.06,0,0],[snout,-.068,0],r*.85,r*(fox?.3:.44));
   oval(head,bear?0xab7850:light,snout*.68,-.102,0,snout*.44,r*.36,r*.49,-.22);
   oval(head,0x191719,snout+.009,-.058,0,r*.29,r*.31,r*.4);
-  const ears=[];
+  const ears=[],eyes=[];
   for(const s of [-1,1]){
-    oval(head,bear?back:light,r*.65,.044,s*r*.70,r*.365,r*.205,.024,-.12);
-    oval(head,0x1e1713,r*.75,.043,s*r*.81,.029,.026,.019);
-    oval(head,0xffefe0,r*.79,.053,s*(r*.81+.016),.007,.007,.006);
+    const eye=bone(head,r*.75,.043,s*r*.81);
+    eyes.push(eye);
+    oval(eye,bear?back:light,-r*.10,.001,-s*r*.11,r*.365,r*.205,.024,-.12);
+    oval(eye,0x1e1713,0,0,0,.029,.026,.019);
+    oval(eye,0xffefe0,r*.04,.01,s*.016,.007,.007,.006);
     const e=bone(head,-.029,r*.71,s*r*.55);
     ears.push(e);
     if(bear){oval(e,back,0,.039,0,.066,.081,.065);oval(e,0x271c19,.052,.04,.018*s,.024,.051,.041)}
@@ -157,7 +159,73 @@ function wildlifeModel(index){
   };
   const figure=new T.SkinnedMesh(shape,fur);figure.add(main);figure.bind(new T.Skeleton(bones));
   figure.frustumCulled=false;figure.castShadow=false;figure.receiveShadow=false;
+  // Each vertex in this rig has a single bone. Floor contact can therefore be
+  // evaluated with just the vertical row of each bone's skinning transform.
+  const transforms=bones.map(()=>new T.Matrix4()),skin=bones.map(()=>new T.Matrix4());
+  function groundFigure(){
+    figure.position.y=0;figure.updateMatrix();
+    for(let i=0;i<bones.length;i++){
+      const b=bones[i];b.updateMatrix();
+      const p=b===main?figure.matrix:transforms[b.parent.userData.key];
+      transforms[i].multiplyMatrices(p,b.matrix);
+      skin[i].multiplyMatrices(transforms[i],figure.skeleton.boneInverses[i])
+    }
+    const p=shape.attributes.position.array,j=shape.attributes.skinIndex.array;
+    let low=Infinity;
+    for(let i=0,v=0;i<p.length;i+=3,v+=4){
+      const m=skin[j[v]].elements;
+      low=Math.min(low,p[i]*m[1]+p[i+1]*m[5]+p[i+2]*m[9]+m[13])
+    }
+    figure.position.y=-low+.004
+  }
+  let resting=null;
+  function fallPose(a){
+    const f=a.fall,p=f.age/f.duration;
+    if(resting?.f!==f){
+      const initial=bones.map(b=>b.quaternion.clone());
+      const jump=main.position.y;
+      for(const b of bones)b.rotation.set(0,0,0);
+      neck.rotation.z=ungulate?-1.03:hare?-.66:-.45;
+      head.rotation.z=ungulate?-.34:.07;
+      head.rotation.y=f.side*(deer?.63:.22);
+      ears.forEach((b,i)=>{b.rotation.x=(i?1:-1)*.34;b.rotation.z=.92});
+      tail.rotation.z=fox?.18:.37;tail.rotation.y=f.side*.095;
+      for(const {top,knee,foot,front,s} of legs){
+        const adj=s*f.side;
+        top.rotation.z=(front?.77:-.31)+adj*.21;
+        knee.rotation.z=(front?-1.38:1.04)+adj*.12;
+        foot.rotation.z=(front?.31:-.93)+adj*.13;
+        top.rotation.x=adj*.045
+      }
+      const target=bones.map(b=>b.quaternion.clone());
+      resting={f,initial,target,jump,finished:false}
+    }
+    if(resting.finished)return;
+    const blend=T.MathUtils.smoothstep;
+    const {initial,target,jump}=resting;
+    const tuck=blend(p,0,.62),settle=blend(p,.18,.94);
+    const roll=blend(p,.12,.87)+.026*Math.sin(blend(p,.75,1)*pi);
+    for(let i=0;i<bones.length;i++){
+      const b=bones[i];
+      b.quaternion.slerpQuaternions(initial[i],target[i],b===head||b===neck||b===tail?settle:tuck)
+    }
+    for(const eye of eyes)eye.scale.y=1-.91*blend(p,.19,.62);
+    main.position.y=0;
+    figure.scale.setScalar(a.k);
+    figure.rotation.x=f.side*half*roll;
+    figure.position.z=-f.side*a.k*y*Math.sin(half*roll)*.79;
+    groundFigure();
+    figure.position.y*=blend(p,0,.18);
+    figure.position.y+=Math.max(0,jump)*a.k*(1-tuck);
+    resting.finished=p>=1
+  }
   function pose(a,t){
+    if(a.fall){fallPose(a);return}
+    if(resting){
+      resting=null;figure.rotation.x=0;figure.position.set(0,0,0);
+      for(const eye of eyes)eye.scale.y=1;
+      for(const b of bones)b.rotation.set(0,0,0)
+    }
     figure.scale.y=a.k*(fox&&a.rest>0&&a.heard?.77:1);
     const step=a.phase,gait=Math.min(1,a.v/(a.spec.pace*1.4)),run=Math.min(1,a.v/a.spec.sprint);
     const bound=hare||roe&&run>.3;
@@ -196,11 +264,29 @@ function animalSimulation(){
   ];
   for(const [kind,x,z,yaw] of starting){
     all.push({kind,spec:species[kind],x,z,yaw,goal:yaw,v:0,phase:rand()*6.28,seed:rand()*20,lower:0,
-      alert:0,flight:0,rest:kind===2?0:rand()*3+1.4,next:2+rand()*3,tagged:0,panic:0,heard:null})
+      alert:0,flight:0,rest:kind===2?0:rand()*3+1.4,next:2+rand()*3,life:'roaming',fall:null,panic:0,heard:null})
+  }
+  // A downed animal remains at its last position until it is collected.
+  // Elapsed time, rather than a frame count, controls the fall.
+  const initial=all.map(a=>({...a}));
+  function reset(){
+    all.forEach((a,i)=>Object.assign(a,initial[i]))
+  }
+  function down(a){
+    if(!a||a.life!=='roaming')return false;
+    const duration=[.91,.73,.68,1.04,.63,.48][a.kind];
+    a.fall={age:0,duration,side:Math.sin(a.seed)>0?1:-1,startX:a.x,startZ:a.z,
+      shift:Math.min(a.v*.14,a.spec.height*.72)};
+    a.life='falling';a.flight=a.alert=a.v=a.rest=0;
+    return true
+  }
+  function collect(a,player){
+    if(!a||a.life!=='down'||Math.hypot(player.x-a.x,player.z-a.z)>2.8)return false;
+    a.life='collected';return true
   }
   function startle(a,x,z,type,strength){
-    const alarm=type==='pulse'||type==='horn',first=!a.flight;
-    if(!first&&!alarm&&a.heard==='pulse'&&a.flight>1)return;
+    const alarm=type==='shot'||type==='horn',first=!a.flight;
+    if(!first&&!alarm&&a.heard==='shot'&&a.flight>1)return;
     const k=a.kind;
     a.away=Math.atan2(a.z-z,a.x-x);a.heard=type;
     if(first||alarm){
@@ -213,11 +299,12 @@ function animalSimulation(){
   function sound(x,z,type,radius){
     const heard=new Set();
     for(const a of all){
+      if(a.life!=='roaming')continue;
       const d=Math.hypot(a.x-x,a.z-z),r=radius*a.spec.ear;
       if(d<r){startle(a,x,z,type,1-d/r);heard.add(a)}
     }
     for(const a of heard)if(a.kind===0||a.kind===2){
-      for(const b of all)if(a.kind===b.kind&&!heard.has(b)&&Math.hypot(b.x-a.x,b.z-a.z)<10)
+      for(const b of all)if(b.life==='roaming'&&a.kind===b.kind&&!heard.has(b)&&Math.hypot(b.x-a.x,b.z-a.z)<10)
         startle(b,x,z,type,.13)
     }
     return heard.size
@@ -226,7 +313,18 @@ function animalSimulation(){
   function step(dt,observer,obstacles){
     for(const a of all){
       const k=a.kind,s=a.spec;
-      a.tagged=dec(a.tagged,dt);a.next-=dt;a.rest=dec(a.rest,dt);
+      if(a.life!=='roaming'){
+        if(a.life==='falling'){
+          const f=a.fall;
+          f.age=Math.min(f.duration,f.age+dt);
+          const slip=f.shift*(1-(1-f.age/f.duration)**4);
+          const x=f.startX+slip*Math.cos(a.yaw),z=f.startZ+slip*Math.sin(a.yaw);
+          if(!obstacles.some(b=>Math.hypot(x-b.x,z-b.z)<b.r+a.spec.height*.38)){a.x=x;a.z=z}
+          if(f.age===f.duration)a.life='down'
+        }
+        continue
+      }
+      a.next-=dt;a.rest=dec(a.rest,dt);
       const near=Math.hypot(a.x-observer.x,a.z-observer.z);
       if(near<s.space*(observer.speed>3?1.5:1)&&a.flight<.28)startle(a,observer.x,observer.z,'steps',.6);
       let speed=s.pace,goal=a.goal;
@@ -259,7 +357,7 @@ function animalSimulation(){
         else if(k===4)speed*=a.next<.62?2.62:.61;
         else if(k===5)speed*=.55+.53*Math.cos(a.phase);
         if(k===0||k===1||k===2){
-          const leader=all.find(b=>b.kind===k),d=Math.hypot(leader.x-a.x,leader.z-a.z);
+          const leader=all.find(b=>b.kind===k&&b.life==='roaming'),d=Math.hypot(leader.x-a.x,leader.z-a.z);
           if(d>(k===2?3.9:5.7)&&d<27){
             goal=Math.atan2(leader.z-a.z,leader.x-a.x);
             speed=Math.max(speed,s.pace*1.18)
@@ -271,7 +369,7 @@ function animalSimulation(){
         a.goal=goal=Math.atan2(-a.z,-a.x)+Math.sin(a.seed)*.65;a.away=goal
       }
       let vx=Math.cos(goal),vz=Math.sin(goal);
-      for(const b of all)if(a!==b){
+      for(const b of all)if(a!==b&&b.life==='roaming'){
         const dx=a.x-b.x,dz=a.z-b.z,dd=Math.hypot(dx,dz),r=(s.height+b.spec.height)*.74;
         if(dd<r&&dd>.001){vx+=dx/dd*1.8;vz+=dz/dd*1.8;if(speed===0&&!a.alert)speed=.64}
       }
@@ -291,5 +389,5 @@ function animalSimulation(){
       a.lower+=((a.rest&&!a.flight&&k!==2?.51+.46*Math.cos(a.seed+a.rest*1.3):0)-a.lower)*Math.min(1,dt*3.1)
     }
   }
-  return {all,step,sound}
+  return {all,step,sound,down,collect,reset}
 }
