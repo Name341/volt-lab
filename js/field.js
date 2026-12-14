@@ -53,6 +53,7 @@ function fieldAudio(){
     else if(id==='collect'){tone(702,921,.16,.29);tone(998,1345,.33,.23,'sine',.102)}
     else if(id==='start'){tone(37,111,.5,.27,'sawtooth')}
     else if(id==='kit'){tone(430,601,.21,.23);tone(830,980,.26,.18,'sine',.115)}
+    else if(id>=2){tone(190+id*71,66,.31,.2,'triangle');tone(870+id*81,232,.16,.12,'sine')}
     else report(id)
   }
   function rev(speed,active,t){
@@ -80,7 +81,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   const valley=makeValley(root,scene,nature);
   const animalLayer=group(root),car=van.root.position,player={x:0,z:0,speed:0},clamp=T.MathUtils.clamp;
   const rand=fieldSeed(9252),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-  const garage=vec(),trophies=Array(6).fill(0),ammo=[0,0,0,0],seenKit=[false,false,false,false];
+  const garage=vec(),trophies=Array(6).fill(0),ammo=huntingKits.map(()=>0),seenKit=huntingKits.map(()=>false);
 
   let time=0,turn=0,speed=0,driving=false,cab=false,heading=.83,pan=0,pitch=0;
   let angle=0,tilt=0,night=false,equipped=-1,stowed=-1,cool=0,call=0,hudAt=0,sayUntil=0;
@@ -154,16 +155,16 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       if(ex.seat){
         ex.turret.rotation.y=pan;eye.set(car.x*10+Math.sin(theta)*16,25,car.z*10+Math.cos(theta)*16);camera.rotation.set(pitch,theta+pi,0,'YXZ')
       }else if(cab){
-        eye.set((car.x+.89*Math.sin(heading)+.393*Math.cos(heading))*10,9.52,(car.z+.89*Math.cos(heading)-.393*Math.sin(heading))*10);
+        eye.set((car.x+.89*Math.sin(heading)+.393*Math.cos(heading))*10,9.52+(ex.bump||0)*10,(car.z+.89*Math.cos(heading)-.393*Math.sin(heading))*10);
         camera.rotation.set(-.135+pitch,theta+pi,0,'YXZ')
       }else{
         const pull=(aspect<1?7.53:6.25)+Math.abs(speed)*.047;
-        eye.set((car.x-pull*Math.sin(theta))*10,27.7+pitch*24+Math.sin(time*28)*Math.abs(speed)*.029,(car.z-pull*Math.cos(theta))*10);
+        eye.set((car.x-pull*Math.sin(theta))*10,27.7+pitch*24+(ex.bump||0)*7,(car.z-pull*Math.cos(theta))*10);
         camera.rotation.set(-.301-pitch*.28,theta+pi,0,'YXZ')
       }
     }else{
       eye.set(player.x*10,7.77+ex.jump*10+Math.sin(stepTime)*.19*Math.min(1,player.speed),player.z*10);
-      camera.rotation.set(tilt,angle,0,'YXZ')
+      camera.rotation.set(tilt,angle,ex.lean||0,'YXZ')
     }
     camera.fov=fov;camera.aspect=aspect;camera.clearViewOffset();camera.position.copy(eye);
     camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
@@ -253,7 +254,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     const ax=+movement.has('d')-movement.has('a'),az=+movement.has('s')-movement.has('w');
     angle+=(+movement.has('left')-movement.has('right'))*dt*1.81;
     tilt=clamp(tilt+(+movement.has('up')-movement.has('down'))*dt*1.39,-1.47,1.36);
-    player.speed=ax||az?movement.has('shift')&&ex.s.energy>1?5.3:2.55:0;
+    player.speed=ax||az?movement.has('shift')&&!ex.exhausted&&ex.s.energy>1?5.3:2.55:0;
     const step=dt*player.speed/Math.max(1,Math.hypot(ax,az));
     const dx=(ax*Math.cos(angle)+az*Math.sin(angle))*step,dz=(-ax*Math.sin(angle)+az*Math.cos(angle))*step;
     const [w,d]=nature.bounds.map(v=>v*.1);
@@ -313,11 +314,11 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     ex.tick(dt,time);
     night=valley.dark;
     van.update(speed,turn,time,dt,night,driving,braking,driving&&cab&&!ex.seat);
-    ex.chassis();
+    ex.chassis(dt);
     wild.step(dt,driving?{x:car.x,z:car.z,speed:Math.abs(speed)}:player,[...fixed,...vanObstacles,...valley.obstacles]);
     for(const a of wild.all)pose(a);
     if(time>sayUntil&&!$('#fieldAlert').hidden)$('#fieldAlert').hidden=true;
-    if(time>hudAt){hudAt=time+.074;nature.contactMap(driving?car:player,van.root,bench.position,wild.all);drawMap($('#radar'))}
+    if(time>hudAt){hudAt=time+.074;nature.contactMap(driving?car:player,van.root,bench.position,wild.all,fieldPrefs.outbreak?ex.foes.horde:[]);drawMap($('#radar'))}
   }
 
   function updateHud(){
@@ -345,17 +346,18 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   function kitMenu(){
     if(driving)return;
     if(distance(player,bench.position)>11){say('Подойдите к столу снаряжения · '+Math.round(distance(player,bench.position))+' м');return}
-    const cards=huntingKits.slice(0,4).map((k,i)=>'<button data-kit="'+i+'"><i style="--cell:#'+k.color.toString(16)+'"></i><span>'+k.name+'<small>'+k.detail+'</small><small>Патроны · '+(seenKit[i]?ammo[i]:k.limit)+' / '+k.limit+'</small></span><b>'+(equipped===i?'В руках':'Взять')+'</b></button>').join('');
+    const cards=huntingKits.map((k,i)=>k.melee?'':'<button data-kit="'+i+'"><i style="--cell:#'+k.color.toString(16)+'"></i><span>'+k.name+'<small>'+k.detail+'</small><small>Патроны · '+(seenKit[i]?ammo[i]:k.limit)+' / '+k.limit+'</small></span><b>'+(equipped===i?'В руках':'Взять')+'</b></button>').join('');
     showDialog('Охотничий лагерь','<div class="fieldChoices">'+cards+'<button id="supply">'+icon('TableProperties')+'Пополнить патроны</button></div><p>После попадания зверь падает. Подойдите к нему и заберите трофей. В журнале отмечаются все шесть видов.</p>');
-    all('[data-kit]').forEach((b,i)=>b.onclick=()=>{
+    all('[data-kit]').forEach(b=>b.onclick=()=>{
+      const i=+b.dataset.kit;
       if(!seenKit[i]){ammo[i]=huntingKits[i].limit;seenKit[i]=true}
       stowed=equipped=i;cool=0;sound.sound('kit');modal.close();updateHud();
       say(huntingKits[i].name+' · Патроны '+ammo[i]+' / '+huntingKits[i].limit,1.45)
     });
     $('#supply').onclick=()=>{
-      for(const [i,k] of huntingKits.entries())ammo[i]=k.limit;
+      for(const [i,k] of huntingKits.entries())if(!k.melee)ammo[i]=k.limit;
       sound.sound('kit');updateHud();
-      all('[data-kit]').forEach((el,i)=>el.querySelector('small:last-child').textContent='Патроны · '+ammo[i]+' / '+huntingKits[i].limit);
+      all('[data-kit]').forEach(el=>{const i=+el.dataset.kit;el.querySelector('small:last-child').textContent='Патроны · '+ammo[i]+' / '+huntingKits[i].limit});
       $('#supply').textContent='Боезапас пополнен';$('#supply').disabled=true
     }
   }
@@ -367,7 +369,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
         x:car.x+Math.cos(heading)*s*1.83+Math.sin(heading)*d,
         z:car.z-Math.sin(heading)*s*1.83+Math.cos(heading)*d
       })));
-      const choice=places.find(p=>fixed.every(b=>distance(b,p)>b.r+.42)&&Math.hypot(p.x,p.z)<168&&!valley.blocked(p.x,p.z,.26));
+      const choice=places.find(p=>fixed.every(b=>distance(b,p)>b.r+.42)&&Math.hypot(p.x,p.z)<168&&!ex.wall(p.x,p.z,.28)&&!valley.blocked(p.x,p.z,.26));
       if(!choice){say('Нет места для выхода');return}
       Object.assign(player,choice,{speed:0});
       angle=heading+pi;tilt=-.115;
@@ -395,7 +397,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   }
   function aim(x,y,arc){
     const dir=sight(x,y);
-    let winner=null,best=equipped<0?50:huntingKits[equipped].reach;
+    let winner=null,best=equipped<0?50:(huntingKits[equipped].reach??2.7);
     for(const a of wild.all){
       if(a.life!=='roaming')continue;
       const v=vec(a.x-player.x,.78*a.k-(eye.y+7.65)/10,a.z-player.z),d=v.dot(dir);
@@ -416,14 +418,14 @@ function createField({scene,camera,canvas,nature,movement,eye}){
         };
         const [w,h]=nature.bounds;
         if(between(0,0,w/10,h/10,.76)||between(bench.position.x,bench.position.z,.89,.46,.88))continue;
-        winner=a;best=d
+        if(valley.clear(player,a,ex.wall)){winner=a;best=d}
       }
     }
     return winner
   }
   function fire(x=0,y=0){
     if(!active||modal.open||driving||equipped<0||cool>0)return;
-    if(equipped>=4){ex.swing(x,y);return}
+    if(huntingKits[equipped].melee){ex.swing(x,y);return}
     if(!ammo[equipped]){say('Патроны закончились · Вернитесь в лагерь');return}
     const kit=huntingKits[equipped],a=aim(x,y,.009);
     sound.sound(equipped);
@@ -506,7 +508,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       $('#keepHunt').onclick=journal;
       $('#resetHunt').onclick=()=>{
         wild.reset();trophies.fill(0);closestLoot=null;cool=flash=0;
-        for(const [i,k] of huntingKits.entries())ammo[i]=k.limit;
+        for(const [i,k] of huntingKits.entries())if(!k.melee)ammo[i]=k.limit;
         for(const a of wild.all)pose(a);
         modal.close();updateHud();say('Новая охота · В поле 19 животных')
       }
@@ -525,7 +527,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     if(e.code.startsWith('Shift'))movement.delete('shift');
     if(e.code==='Space')movement.delete('space')
   }
-  const ex=expedition({root,scene,camera,hand,bench,van,nature,player,car,movement,valley,say,wild,sound,ammo,trophies,seenKit,items3d:items,updateHud,kitMenu,board,park,fire,aim,sight,
+  const ex=expedition({garagePoint:garage,get home(){return {x:.75,z:nature.bounds[1]/10+(canvas.clientWidth<canvas.clientHeight?4.7:2.99)}},root,scene,camera,hand,bench,van,nature,player,car,movement,valley,say,wild,sound,ammo,trophies,seenKit,items3d:items,updateHud,kitMenu,board,park,fire,aim,sight,
     get driving(){return driving},get cab(){return cab},get heading(){return heading},get speed(){return speed},get angle(){return angle},get equipped(){return equipped},
     equip(i){stowed=equipped=i;cool=0;updateHud()},
     moveCar(x,z,yaw){car.set(x,0,z);heading=momentum=yaw;van.root.rotation.y=yaw;carBounds()},

@@ -558,3 +558,4 @@ body.walking #library,.walking .tabs,.walking .actionbar,.walking #markers,.walk
  #trail #useNear{bottom:33%}
  #fieldAlert{top:60px;font-size:11px}
 }
+.tasklog{display:flex;flex-wrap:wrap;gap:6px}.tasklog span{border-radius:8px;padding:6px 9px;background:#eef3fa;color:#42516d;font-size:12px}.tasklog .earned{background:#d6f7ed;color:#136344}#preview canvas{cursor:grab}#preview canvas:active{cursor:grabbing}

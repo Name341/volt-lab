@@ -439,7 +439,9 @@ const mouseView=(()=>{
     if(!enabled||modal.open||locked()||!canvas.requestPointerLock)return;
     try{
       // Older browsers return void. A denied request just leaves hover active.
-      canvas.requestPointerLock()?.catch(()=>{})
+      canvas.requestPointerLock()?.then(()=>{
+        if(locked()&&enabled&&!modal.open)hadLock=true
+      }).catch(()=>{})
     }catch{}
   }
   function set(on){

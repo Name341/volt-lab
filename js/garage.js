@@ -1,4 +1,13 @@
 'use strict';
+function sampleSuspension(w,target,dt,stiffness){
+  const hz=10+stiffness*4;
+  for(let left=Math.min(dt,.16);left>0;left-=1/120){
+    const step=Math.min(left,1/120);
+    w.v+=step*((target-w.y)*hz*hz-1.42*hz*w.v);
+    w.y+=w.v*step
+  }
+  return w.y
+}
 const vehicles=['УАЗ','Кросс','Седан','Пикап','Грузовик','Бастион'];
 fieldModules.push(api=>{
   const {s,ctx,van,root,car,valley,button,keys,say,handlers}=api;
@@ -60,7 +69,7 @@ fieldModules.push(api=>{
   const dummy=new T.Object3D(),particles=[];let tailIndex=0,stamp=0,delay=0;
   const paints=[0x637b5d,0x354f73,0xad462c,0xead8aa,0x32353a,0xd39829];
   const controls=[['auto','Автомобиль',vehicles],['paint','Покраска',['Хаки','Индиго','Кирпич','Слоновая кость','Графит','Охра']],['wheel','Колёса',['Шоссе','Универсальные','Грязевые']],['lift','Клиренс',['Низкий','Штатный','Высокий']],['spring','Подвеска',['Мягкая','Комфорт','Спорт','Жёсткая']],['motor','Мощность',['Эко','Тяга','Стандарт','Спорт']],['balance','Баланс',['Передний','Смещён вперёд','Центр','Смещён назад']],['cage','Броня и решётка'],['spikes','Шипы'],['sticker','Гоночные полосы'],['camo','Камуфляж'],['roof','Импульсная башня']];
-  api.pages[4]=()=>'<div class="wallet">Топливо '+Math.round(s.fuel)+'%　Износ '+Math.round(s.damage)+'%　Детали '+s.scrap+'</div><div class="stock">'+button('repair','Ремонт · 2 детали',s.scrap<2||!s.damage)+button('fill','Заправить · 5 монет',s.coins<5||s.fuel>=100)+'</div><div class="tune">'+controls.map(([k,n,options])=>'<label>'+n+(options?'<select data-tune="'+k+'">'+options.map((v,i)=>'<option value="'+i+'" '+(s[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select>':'<input type="checkbox" data-tune="'+k+'" '+(s[k]?'checked':'')+'>')+'</label>').join('')+'</div><p>Настройки применяются сразу. Удерживайте пробел в повороте для заноса. Клавиша T переключает место водителя и башню, когда она установлена. В режиме башни машина останавливается.</p>';
+  api.pages[4]=()=>'<div class="wallet">Топливо '+Math.round(s.fuel)+'%　Износ '+Math.round(s.damage)+'%　Детали '+s.scrap+'</div><div id="preview"></div><div class="stock">'+button('repair','Ремонт · 2 детали',s.scrap<2||!s.damage)+button('fill','Заправить · 5 монет',s.coins<5||s.fuel>=100)+'</div><div class="tune">'+controls.map(([k,n,options])=>'<label>'+n+(options?'<select data-tune="'+k+'">'+options.map((v,i)=>'<option value="'+i+'" '+(s[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select>':'<input type="checkbox" data-tune="'+k+'" '+(s[k]?'checked':'')+'>')+'</label>').join('')+'</div><p>Настройки применяются сразу. Удерживайте пробел в повороте для заноса. Клавиша T переключает место водителя и башню, когда она установлена. В режиме башни машина останавливается.</p>';
   const before=api.mounted;api.mounted=id=>{
     before(id);
     if(id===4)all('[data-tune]').forEach(o=>o.onchange=()=>{
@@ -77,9 +86,34 @@ fieldModules.push(api=>{
     if(a)api.foes.strike(a,2);
     ctx.sound.sound(1);api.foes.noise(car.x,car.z,60);delay=.32
   };
-  api.chassis=()=>{
-    const inside=ctx.driving&&ctx.cab&&!api.seat;
-    const t=ctx.speed,dy=(s.lift-1)*.119+(s.wheel-1)*.044;
+  const springs=van.wheels.map(({hub,fork})=>{
+    const sign=Math.sign(fork.position.x),sport=group(hub),mud=group(hub);
+    for(let i=0;i<8;i++){
+      const a=i*pi/4;
+      fBox(sport,silver,sign*.204,.122*Math.cos(a),.122*Math.sin(a),.035,.176,.038).rotation.x=a;
+      fBox(mud,dark,0,.353*Math.cos(a),.353*Math.sin(a),.32,.08,.105).rotation.x=a
+    }
+    fieldBatch(sport);fieldBatch(mud);
+    return {y:0,v:0,sport,mud}
+  });
+  let priorSpeed=0;
+  api.chassis=(dt=0,preview=false)=>{
+    const inside=!preview&&ctx.driving&&ctx.cab&&!api.seat;
+    let avg=0,roll=0,pitch=0;
+    const c=Math.cos(ctx.heading),sn=Math.sin(ctx.heading);
+    const acc=dt?T.MathUtils.clamp((ctx.speed-priorSpeed)/dt,-10,10):0;priorSpeed=ctx.speed;
+    for(const [i,w] of van.wheels.entries()){
+      const {x,z}=w.fork.position,X=car.x+x*c+z*sn,Z=car.z+z*c-x*sn;
+      const road=valley.surface(X,Z),amp=road===1?.003:road===2?.028:.052;
+      const ground=amp*(Math.sin(X*3+Z)*.65+Math.cos(Z*4-X*1.6)*.35);
+      const load=(w.front?1:-1)*((s.balance-2)*.012+acc*.003)/(1+s.spring*.28);
+      const y=sampleSuspension(springs[i],ground+load,dt,s.spring);
+      avg+=y*.25;roll+=y*Math.sign(x)*.25;pitch-=y*Math.sign(z)*.21;
+      springs[i].sport.visible=s.wheel===0;springs[i].mud.visible=s.wheel===2
+    }
+    api.bump=avg;
+    van.body.rotation.z+=roll;van.body.rotation.x+=pitch;
+    const dy=avg+(s.lift-1)*.119+(s.wheel-1)*.044;
     van.enamel.color.setHex(paints[s.paint]);
     variants.forEach((g,i)=>{g.visible=!inside&&s.auto===i;if(i===s.auto){
       if(i)g.rotation.copy(van.body.rotation);
@@ -87,11 +121,12 @@ fieldModules.push(api=>{
     }});
     camo.visible=!inside&&s.camo;camo.position.y=dy;camo.scale.x=s.auto===4?1.105:1;
     rack.visible=!inside;guard.visible=s.cage||s.auto===5;mark.visible=s.sticker;teeth.visible=s.spikes;
-    broken.visible=s.damage>19;turret.visible=s.roof;
+    broken.visible=s.damage>19;broken.scale.z=1+s.damage*.011;
+    guard.rotation.z=s.damage*.001;guard.position.y=-s.damage*.001;turret.visible=s.roof;
     rack.position.y=dy;turret.position.y=[2.45,1.94,1.45,1.94,2.48,1.94][s.auto];turret.position.z=s.auto===3?.8:0;
     for(const [i,w] of van.wheels.entries()){
       const sc=1+(s.wheel-1)*.115;
-      w.fork.scale.setScalar(sc);w.fork.position.y=.383*sc+Math.sin(car.x*2+car.z+i*1.34)*Math.min(.06,Math.abs(t)*.004)*(1-s.spring*.21);
+      w.fork.scale.setScalar(sc);w.fork.position.y=.383*sc+springs[i].y;
       w.fork.visible=!inside
     }
     api.electrical?.()

@@ -10,7 +10,7 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
   const wood=load('wood',true),grain=load('grain'),sky=load('noon');
   const U={pano:{value:sky},sunDir:{value:vec()},day:{value:1},golden:{value:0},night:{value:0},
     time:{value:0},wind:{value:1},tableSize:{value:new T.Vector2(9,5.4)},floorY:{value:floorY}};
-  U.explore={value:0};U.offset={value:new T.Vector2()};U.meadows={value:null};
+  U.atmosphere={value:0};U.explore={value:0};U.offset={value:new T.Vector2()};U.meadows={value:null};
   // A fixed grass texture beneath the moving tufts prevents the distant
   // panorama from sliding over the ground when travelling in the van.
   function meadowTile(){
@@ -26,7 +26,7 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
     t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t
   }
   U.cover={value:null};U.coverAt={value:new T.Vector2()};
-  function contactMap(origin,car,bench,animals){
+  function contactMap(origin,car,bench,animals,enemies=[]){
     if(!U.cover.value){
       const texture=sheet(384,384,()=>{});
       texture.colorSpace=T.NoColorSpace;texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
@@ -58,12 +58,18 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
       const delta=a.life==='roaming'?.79:.17;
       spot(a.x-dir.x*k*delta,a.z-dir.z*k*delta,1.14*k,k*.47,a.yaw,.51)
     }
+    for(const a of enemies){
+      if(a.g.visible&&Math.abs(a.x-ox)<17&&Math.abs(a.z-oz)<17){
+        spot(a.x,a.z,.64,.59,a.turn,.47);
+        for(let j=1;j<=4;j++)spot(a.x-dir.x*j*.39,a.z-dir.z*j*.39,.39,.39,a.turn,.29)
+      }
+    }
     map.needsUpdate=true
   }
   const shared=`
     uniform sampler2D pano;
     uniform vec3 sunDir;
-    uniform float day,golden,night,explore;
+    uniform float day,golden,night,explore,atmosphere;
     uniform sampler2D meadows,cover;
     uniform vec2 coverAt;
     float lane(vec2 p){
@@ -99,6 +105,8 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
         float star=smoothstep(.995,1.,hash(floor(st)))*(1.-smoothstep(.04,.375,length(fract(st)-.5)));
         float moon=max(0.,dot(d,normalize(vec3(.37,.45,-.82))));
         skyColor+=night*mask*(star+vec3(.78,.89,1.)*(smoothstep(.99953,.99966,moon)+.26*pow(moon,120.)));
+        vec3 cloud=mix(vec3(.43,.50,.53),vec3(.18,.23,.27),smoothstep(.0,.53,d.y))*(.21+.79*day);
+        skyColor=mix(skyColor,cloud,atmosphere);
         gl_FragColor=vec4(skyColor,1.);
       }`});
   let dome=new T.Mesh(new T.SphereGeometry(290,48,32),skyMat);dome.frustumCulled=false;dome.renderOrder=-5;scene.add(dome);
@@ -123,6 +131,7 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
           float pathMix=(1.-smoothstep(.76,3.8+3.1*soil.g,d))*smoothstep(.16,.71,soil.g);
           grass=mix(grass,vec3(.69,.535,.334)*(.73+.67*soil.r),pathMix);
           grass*=shadeAt(pos.xz);
+          grass=mix(grass,vec3(.43,.50,.53),atmosphere*smoothstep(0.,580.,dist));
           c=mix(grass,texture2D(pano,polar(normalize(q))).rgb,smoothstep(640.,1870.,dist));
         }
         gl_FragColor=vec4(grade(c),1.);
@@ -207,7 +216,7 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
            vec2 p=mod(blade.xy*grid-offset+grid*.5,grid)+offset-grid*.5;
            float r=length(p-offset);dist=1.-smoothstep(.21,.5,r/grid);
            vec2 m=p*.1;
-           if(abs(m.x-25.)<3.65||abs(m.y+43.)<3.65||abs(m.y-92.)<6.||length((m-vec2(-74.,-67.))/vec2(23.,16.))<1.)dist=0.;
+           if(abs(m.x-25.)<3.65||abs(m.y+43.)<3.65||abs(m.y-92.)<6.||length((m-vec2(-74.,-67.))/vec2(23.,16.))<1.||length((m-vec2(85.,49.))/vec2(19.,12.5))<1.||length((m-vec2(115.,-81.))/vec2(16.,11.5))<1.)dist=0.;
            worldXZ=p;jitter=fract(blade.z*61.03);
            float t=uv.y;tex=uv;
            float clump=.55+.45*sin(.159*p.x+sin(.22*p.y))*sin(.123*p.y);
@@ -293,5 +302,5 @@ function outdoors(scene,camera,sun,hemi,rim,renderer,invalidate){
     renderer.shadowMap.needsUpdate=true;invalidate()
   }
   size(hw,hd);
-  return {size,timeOfDay,roam,contactMap,sky,day:U.day,topMat,update(t){U.time.value=t},get bounds(){return [hw,hd]},wind(v){U.wind.value=v}}
+  return {size,timeOfDay,roam,contactMap,sky,sunDir:U.sunDir,atmosphere:U.atmosphere,day:U.day,topMat,update(t){U.time.value=t},get bounds(){return [hw,hd]},wind(v){U.wind.value=v}}
 }

@@ -48,38 +48,48 @@ function expedition(ctx){
   pages[0]=()=>'<div class="wallet">Детали <b>'+s.scrap+'</b>　Монеты <b>'+s.coins+'</b>　Кейсы <b>'+s.cases+'</b></div>'+
     goods.map(([key,title,stat],i)=>'<div class="stock"><strong>'+title+' × '+s[key]+'</strong>'+button('consume-'+i,supplies[i],!s[key])+button('craft-'+i,'Создать · '+[3,2,4][i])+'</div>').join('')+
     '<p>Зелёные ящики отмечены на карте. Подойдите пешком и нажмите E. Каждые три находки дают кейс. Победа над заражённым и первый построенный объект тоже приносят награду.</p>'+
-    '<h3>Находки　'+s.found.length+' / '+items.length+'</h3><p>Здоровье '+Math.ceil(s.hp)+'　Сытость '+Math.ceil(s.food)+'　Энергия '+Math.ceil(s.energy)+'　Заражение '+Math.ceil(s.virus)+'</p>'+
+    '<h3>Задания</h3><div class="tasklog">'+['Первая постройка','Первый заражённый','Первое подключение','Снабжение × 3','Автономная база','Электротранспорт'].map(n=>'<span class="'+(s.quests.includes(n)?'earned':'')+'">'+(s.quests.includes(n)?'✓ ':'○ ')+n+'</span>').join('')+'</div><h3>Находки　'+s.found.length+' / '+items.length+'</h3><p>Здоровье '+Math.ceil(s.hp)+'　Сытость '+Math.ceil(s.food)+'　Энергия '+Math.ceil(s.energy)+'　Заражение '+Math.ceil(s.virus)+'</p>'+
     '<p>Пробел — прыжок. Tab — рюкзак. Esc — курсор. На карте M видны ориентиры. Режим заражения включается в настройках поля.</p>';
   const colors=[0x476d59,0x354337,0xe3b956].map(x=>material(x));
-  for(let i=0;i<24;i++){
-    const [x,z]=i===0?[5,4]:fieldPlaces[(i-1)%8];
+  for(let i=0;i<39;i++){
+    const [x,z]=i===0?[5,4]:fieldPlaces[i<=23?(i-1)%8:8+(i-24)%5];
     const a=pi*.37*i,g=group(root,x+(i?Math.cos(a)*10:0),0,z+(i?Math.sin(a)*10:0));
-    while(valley.blocked(g.position.x,g.position.z,.5))g.position.z+=1;
+    for(let j=0;j<90&&valley.blocked(g.position.x,g.position.z,.5);j++)g.position.z+=z>92?1:-1;
     const item={x:g.position.x,z:g.position.z,g,i};items.push(item);
     fBox(g,colors[0],0,.27,0,.91,.52,.62,.045);fBox(g,colors[1],0,.53,0,.96,.115,.66,.025);
     for(const k of [-1,1])fBox(g,colors[2],.32*k,.303,0,.064,.58,.673);
     fieldShadow(g,1.9,1.1);fieldBatch(g)
   }
   const construction=['Ограда','Навес','Верстак'],costs=[2,4,5];
+  const placed=[];
   function build({x,z,id}){
-    const g=group(root,x,0,z);
+    const g=group(root,x,0,z);placed.push(g);
     for(let i of [-1,1])for(let j of [-1,1])fBox(g,colors[1],i*1.15,id===1?1.18:.45,j*(id===1?.96:.32),.11,id===1?2.36:.9,.11);
     if(id===0)for(let i=0;i<4;i++)fBox(g,colors[0],0,.18+i*.26,0,2.52,.23,.18);
     else fBox(g,id===1?colors[0]:ctx.nature.topMat,0,id===1?2.4:.94,0,2.75,.12,id===1?2.45:.95);
     fieldShadow(g,4,2);fieldBatch(g)
   }
   api.rebuild=()=>{s.base.forEach(build);items.forEach(o=>o.g.visible=!s.found.includes(o.i))};
-  api.wall=(x,z,r)=>s.base.some(o=>Math.abs(o.x-x)<1.3+r&&Math.abs(o.z-z)<(o.id===1?1:.4)+r);
+  api.wall=(x,z,r)=>s.base.some(o=>o.id===1&&r<.6?
+    Math.abs(Math.abs(o.x-x)-1.15)<r+.06&&Math.abs(Math.abs(o.z-z)-.96)<r+.06:
+    Math.abs(o.x-x)<1.3+r&&Math.abs(o.z-z)<(o.id===1?1:.4)+r);
+  handlers.removeBase=i=>{
+    const o=s.base[i];if(!o||dist(player,o)>5||ctx.driving)return 'Подойдите к постройке на пять метров';
+    const g=placed.splice(i,1)[0];g.removeFromParent();
+    g.traverse(o=>{if(o.geometry&&!o.geometry.userData.keep)o.geometry.dispose()});
+    s.base.splice(i,1);s.scrap+=Math.floor(costs[o.id]/2);near=null;
+    return 'Постройка разобрана. Часть деталей возвращена.'
+  };
   handlers.build=id=>{
     const x=player.x-3*Math.sin(ctx.angle),z=player.z-3*Math.cos(ctx.angle);
     if(ctx.driving||Math.hypot(x,z)>22)return 'Стройте пешком в радиусе 22 м от лаборатории';
-    if(api.wall(x,z,1.5)||Math.hypot(x,z)<3||dist({x,z},car)<4||dist({x,z},ctx.bench.position)<2.7)return 'Здесь мало места. Повернитесь в другую сторону';
+    if(valley.blocked(x,z,1.5)||dist({x,z},ctx.garagePoint)<3.9||items.some(o=>o.g.visible&&dist(o,{x,z})<1.8)||dist({x,z},ctx.home)<2||api.wall(x,z,1.5)||Math.hypot(x,z)<3||dist({x,z},car)<4||dist({x,z},ctx.bench.position)<2.7)return 'Здесь мало места. Повернитесь в другую сторону';
     if(s.scrap<costs[id])return 'Недостаточно деталей';
     const obj={x,z,id};s.base.push(obj);s.scrap-=costs[id];build(obj);quest('Первая постройка');modal.close()
   };
-  pages[1]=()=>'<h3>База · '+s.scrap+' деталей</h3><p>Выберите постройку. Она появится в трёх метрах перед вами в пределах лагеря.</p><div class="cards">'+construction.map((n,i)=>button('build-'+i,n+' · '+costs[i])).join('')+'</div><p>Верстак позволяет восстановить запасы у базы. Навес ускоряет восстановление сил поблизости.</p>';
+  pages[1]=()=>'<h3>База · '+s.scrap+' деталей</h3><p>Выберите постройку. Она появится в трёх метрах перед вами в пределах лагеря.</p><div class="cards">'+construction.map((n,i)=>button('build-'+i,n+' · '+costs[i])).join('')+'</div><p>Верстак позволяет восстановить запасы у базы. Навес ускоряет восстановление сил поблизости.</p>'+s.base.map((o,i)=>'<div class="stock">'+construction[o.id]+' · '+Math.ceil(dist(o,player))+' м'+button('removeBase-'+i,'Разобрать',dist(o,player)>5)+'</div>').join('');
   function use(){
-    if(!near||ctx.driving)return false;
+    if(!near||ctx.driving||dist(near,player)>2.7)return false;
     if(near.id===2){if(s.coins<5)say('Нужно 5 монет');else{s.coins-=5;s.scrap+=2;say('Верстак · +2 детали за 5 монет')}return true}
     s.found.push(near.i);near.g.visible=false;s.scrap+=4;s.coins+=10;s.meal++;s.med+=near.i%2;
     say('Найдено · 4 детали, паёк и 10 монет');near=null;
@@ -92,6 +102,8 @@ function expedition(ctx){
     if(dead)return;
     const p=api.body;
     if(!ctx.driving){
+      if(s.energy<=1)api.exhausted=true;
+      if(s.energy>19)api.exhausted=false;
       vy-=dt*12;jump=Math.max(0,jump+vy*dt);if(!jump)vy=0;
       s.energy=T.MathUtils.clamp(s.energy+dt*(player.speed>3?-14:s.base.some(o=>o.id===1&&dist(o,p)<4)?24:10),0,100)
     }
@@ -113,6 +125,7 @@ function expedition(ctx){
       modal.addEventListener('close',restore,{once:true});$('#respawn').onclick=()=>modal.close()
     }
     if(t<stamp)return;stamp=t+.14;
+    for(const o of items)o.g.visible=!s.found.includes(o.i)&&dist(o,p)<[50,72,100,150][fieldPrefs.quality];
     near=ctx.driving?null:items.find(o=>o.g.visible&&dist(player,o)<2.55)||s.base.find(o=>o.id===2&&dist(player,o)<2.7);
     $('#useNear').hidden=!near;
     if(near)$('#useNear').textContent=near.id===2?'E · Верстак −5 монет':'E · Взять припасы';
@@ -121,7 +134,7 @@ function expedition(ctx){
     $('#inspectGear').hidden=ctx.driving||ctx.equipped<0;
     $('#inspectGear').onclick=keys.KeyG
   }
-  maps.push((c,X,Z,k,big)=>{c.fillStyle='#73f7a4';for(let o of items)if(o.g.visible)c.fillRect(X(o.x)-3,Z(o.z)-3,7,7)});
+  maps.push((c,X,Z,k,big)=>{c.fillStyle='#73f7a4';for(let o of items)if(!s.found.includes(o.i))c.fillRect(X(o.x)-3,Z(o.z)-3,7,7)});
   Object.assign(api,{tick,use});
   for(const install of fieldModules)install(api);
   return api

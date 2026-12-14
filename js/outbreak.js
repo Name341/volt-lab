@@ -37,8 +37,10 @@ fieldModules.push(api=>{
   }
   function strike(a,power){
     if(!a||!a.hp)return;
-    a.hp=Math.max(0,a.hp-power);a.alert=6;a.tx=player.x;a.tz=player.z;
-    if(!a.hp){s.coins+=6;s.scrap++;quest('Первый заражённый');say(types[a.type]+' · +6 монет и деталь')}
+    a.stun=.26;a.windup=0;a.hp=Math.max(0,a.hp-power);a.alert=6;a.tx=player.x;a.tz=player.z;
+    if(!a.hp){a.spin=1.3;a.pitch=0;
+      const back={x:a.x-1.6*Math.sin(a.turn),z:a.z-1.6*Math.cos(a.turn)};
+      a.side=valley.clear(a,back,api.wall)?-1:1;s.coins+=6;s.scrap++;quest('Первый заражённый');say(types[a.type]+' · +6 монет и деталь')}
     else say(types[a.type]+' · '+a.hp+' ♥',.65)
   }
   function pick(dir,range,from=player){
@@ -47,8 +49,7 @@ fieldModules.push(api=>{
       if(!active||a.hp<=0)continue;
       const v=vec(a.x-from.x,1.19*a.scale-(ctx.driving?2.9:1.54+api.jump),a.z-from.z),d=v.dot(dir);
       if(d<0||d>range||v.addScaledVector(dir,-d).length()>.78*a.scale+d*.015)continue;
-      let clear=true;
-      for(let j=1;j<d-.5;j+=.8)if(valley.blocked(from.x+j*dir.x,from.z+j*dir.z,0)){clear=false;break}
+      const clear=valley.clear(from,a,api.wall);
       if(clear){best=a;range=d}
     }
     return best
@@ -58,8 +59,9 @@ fieldModules.push(api=>{
   api.hooks.push((dt,t,p)=>{
     if(active!==fieldPrefs.outbreak){
       active=infected.visible=fieldPrefs.outbreak;
-      if(active&&!horde.length)for(let i=0;i<15;i++)horde.push(spawn(i));
-      wild.all.forEach((a,i)=>{a.infected=active&&[3,8,11,12,16].includes(i);markers[i].visible=a.infected});
+      if(active&&!horde.length)for(let i=0;i<15;i++)horde.push(Object.assign(spawn(i),api.savedHorde?.[i]));
+      if(active&&api.savedHorde)api.savedHorde=null;
+      wild.all.forEach((a,i)=>{a.infected=active&&(a.infected||[3,8,11,12,16].includes(i));markers[i].visible=!!a.infected});
       say(active?'Заражение · Красные метки на карте':'Спокойная прогулка')
     }
     if(!active)return;
@@ -74,38 +76,53 @@ fieldModules.push(api=>{
     for(const a of horde){
       const d=dist(a,p);
       if(!a.hp){
-        a.fall+=dt;a.g.rotation.x=-half*Math.min(1,a.fall/.64);a.g.position.y=.2*Math.min(1,a.fall/.64);
+        a.fall+=dt;
+        a.spin=(a.spin??1.3)+dt*8.6;
+        a.pitch=(a.pitch||0)+dt*a.spin;
+        if(a.pitch>half){a.pitch=half;a.spin=a.spin>.9?-a.spin*.17:0}
+        a.g.rotation.x=(a.side||-1)*a.pitch;a.g.position.y=.23*a.scale*Math.sin(a.pitch);
+        a.g.position.x=a.x;a.g.position.z=a.z;a.g.rotation.y=a.turn;
         if(a.fall>5)a.g.visible=false;
-        if(a.fall>60&&d>18){a.hp=[2,1,4][a.type];a.fall=0;a.g.rotation.x=0}
+        if(a.fall>60&&d>18){a.hp=[2,1,4][a.type];a.fall=0;a.g.rotation.x=0;a.g.position.y=0;a.windup=0}
         continue
       }
       a.g.visible=d<[52,72,110,156][fieldPrefs.quality];
       const detect=(valley.dark?19:12)+(ctx.driving?10:player.speed*1.22)+(api.lit?13:0);
-      if(d<detect){a.alert=3;a.tx=p.x;a.tz=p.z}
+      const seen=d<detect&&valley.clear(a,p,api.wall);
+      if(seen){
+        if(!a.type&&!(a.rally>t)){noise(p.x,p.z,d+10);a.rally=t+7}
+        a.alert=3;a.tx=p.x;a.tz=p.z
+      }else if(valley.dark&&api.baseLight&&Math.hypot(a.x,a.z)<22){a.tx=0;a.tz=0;a.alert=1}
       a.alert-=dt;
-      if(a.alert>0)a.turn=Math.atan2(a.tx-a.x,a.tz-a.z);
+      a.stun=Math.max(0,(a.stun||0)-dt);
+      const runner=a.type===1&&a.alert>0,heavy=a.type===2;
+      if(a.alert>0)a.turn=Math.atan2(a.tx-a.x,a.tz-a.z)+(runner&&d>4?.55*Math.sin(a.phase*.19):0);
       else a.turn+=Math.sin(t*.8+a.phase)*dt*.48;
-      const spd=(a.alert>0?[1.24,2.95,.87][a.type]:.39)*(valley.dark?1.47:1);
+      const spd=a.stun?0:(a.alert>0?[1.24,runner&&d<4?4.6:2.3,.87][a.type]:.39)*(valley.dark?1.47:1);
       const v=spd*dt,dx=Math.sin(a.turn),dz=Math.cos(a.turn);
-      if(d>1.17){
-        const x=a.x+dx*v,z=a.z+dz*v;
-        if(Math.hypot(x,z)>159||valley.blocked(x,z,.29)||api.wall(x,z,.27)||Math.hypot(x,z)<1.9){
-          a.turn+=1.6;a.x+=dz*v;a.z-=dx*v
-        }else{a.x=x;a.z=z}
-      }else contact([8,5,16][a.type]);
+      if(d>(heavy?1.58:1.17)||!seen){
+        a.windup=0;
+        for(const [x,z] of [[a.x+dx*v,a.z+dz*v],[a.x+dz*v,a.z-dx*v],[a.x-dz*v,a.z+dx*v]]){
+          if(Math.hypot(x,z)>159||valley.blocked(x,z,.29)||api.wall(x,z,.27)||Math.hypot(x,z)<1.9)continue;
+          a.x=x;a.z=z;break
+        }
+      }else if(!a.stun){
+        a.windup=(a.windup||0)+dt;
+        if(a.windup>[.22,.09,.75][a.type]){contact([8,5,16][a.type]);a.windup=0}
+      }
       if(d<2.35&&ctx.driving&&Math.abs(ctx.speed)>4)strike(a,4);
       a.phase+=v*4.6;
       a.g.position.set(a.x,0,a.z);a.g.rotation.y=a.turn;
-      a.body.rotation.z=Math.sin(a.phase)*.092;a.body.rotation.x=.1+spd*.066;
+      a.body.rotation.z=Math.sin(a.phase)*.092;a.body.rotation.x=.1+spd*.066-(a.windup||0)*.62-a.stun*2;
       for(const {arm,leg,k} of a.limbs){leg.rotation.x=k*.54*Math.cos(a.phase);arm.rotation.x=-(a.alert>0?1.3:.37)+k*.29*Math.cos(a.phase)}
     }
     wild.all.forEach((a,i)=>{
       if(a.life!=='roaming'){markers[i].visible=false;return}
-      if(!a.infected&&horde.some(z=>z.hp&&dist(z,a)<1.6))a.infected=true;
+      if(!a.infected&&(horde.some(z=>z.hp&&dist(z,a)<1.6)||wild.all.some(b=>b.infected&&b.life==="roaming"&&dist(a,b)<1.4)))a.infected=true;
       markers[i].visible=!!a.infected;
       if(!a.infected)return;
       markers[i].position.y=a.k*1.76+Math.sin(t*3)*.07;
-      if(dist(p,a)<1.7)contact(6);
+      if(dist(p,a)<1.7&&valley.clear(a,p,api.wall))contact(6);
       if(dist(p,a)<12&&a.flight<=0){a.goal=Math.atan2(p.z-a.z,p.x-a.x);a.rest=0}
     })
   })

@@ -17,7 +17,8 @@ fieldModules.push(api=>{
   let ready=false,db,next=0;
   function record(){
     return {s,updated:Date.now(),prefs:fieldPrefs,ammo:ctx.ammo,seen:ctx.seenKit,car:[car.x,car.z,ctx.heading],scores:ctx.trophies,
-      animals:wild.all.map(a=>[a.x,a.z,a.yaw,a.life,a.fall]),kit:ctx.equipped}
+      horde:api.foes.horde.length?api.foes.horde.map(({x,z,hp,fall,turn,side,pitch,spin})=>({x,z,hp,fall,turn,side,pitch,spin})):api.savedHorde,
+      animals:wild.all.map(a=>[a.x,a.z,a.yaw,a.life,a.fall,!!a.infected]),kit:ctx.equipped}
   }
   function save(){
     if(!ready)return;
@@ -45,8 +46,10 @@ fieldModules.push(api=>{
       try{if(!localStorage.getItem(progressKey+'.prefs'))Object.assign(fieldPrefs,data.prefs)}catch{Object.assign(fieldPrefs,data.prefs)}
       api.rebuild();api.calculate();
       for(const [to,from] of [[ctx.ammo,data.ammo],[ctx.seenKit,data.seen],[ctx.trophies,data.scores]])from.forEach((v,i)=>to[i]=v);
-      data.animals.forEach(([x,z,yaw,life,fall],i)=>{
-        Object.assign(wild.all[i],{x,z,yaw,life,fall})
+      if(api.foes.horde.length)data.horde?.forEach((a,i)=>Object.assign(api.foes.horde[i],a));
+      else api.savedHorde=data.horde;
+      data.animals.forEach(([x,z,yaw,life,fall,infected],i)=>{
+        Object.assign(wild.all[i],{x,z,yaw,life,fall,infected})
       });
       if(data.car.every(Number.isFinite)&&Math.hypot(data.car[0]-player.x,data.car[1]-player.z)>3)ctx.moveCar(...data.car);
       ctx.equip(data.kit)
