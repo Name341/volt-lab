@@ -379,7 +379,7 @@ $('#help').onclick=()=>showDialog('Как собрать цепь',
  '<p><b>Монтаж.</b> Начните с примера или создайте новую цепь через значок папки. Нажмите на компонент в библиотеке, затем перетащите деталь за корпус. На компьютере её также можно перетащить из библиотеки.</p>'+
  '<p><b>Провод.</b> Нажмите на клемму одной детали, затем на другую. Для подсветки всех клемм выберите инструмент «Провод». К одной клемме можно подвести несколько проводов. Пересечение проводов само по себе контакта не создаёт. Чтобы заменить соединение, в свойствах детали откройте «Подключения», нажмите «Перенести» и выберите другую клемму. Нажатие на фон отменяет перенос.</p>'+
  '<p><b>Свойства.</b> Выберите корпус детали, чтобы поменять номинал или состояние ключа. Для удаления выберите деталь или провод и нажмите на корзину. Чтобы переключить ключ, также можно дважды нажать на него.</p>'+
- '<p><b>Прогулка.</b> Нажмите на следы или используйте WASD. Для обзора пешком и за рулём просто двигайте мышью. Клавиша V переключает обзор и свободный курсор. Клавиша E открывает охотничий лагерь, F отвечает за вход и выход из УАЗа, M открывает карту. Пробел в режиме охоты отвечает за выстрел, в машине включает тормоз. Клавиша R позволяет забрать трофей рядом с добычей. C меняет вид камеры в машине, H включает гудок, Q убирает или возвращает ружьё. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Esc освобождает курсор. Для возврата нажмите «К сборке» или ещё раз Esc. Время суток и ветер доступны по значку шестерёнки.</p>'+
+ '<p><b>Прогулка.</b> Нажмите «Прогулка» или используйте WASD. Для обзора пешком и за рулём просто двигайте мышью. Esc переключает обзор и свободный курсор для кнопок. Клавиша E открывает охотничий лагерь, F отвечает за вход и выход из УАЗа, M открывает карту. Пробел в режиме охоты отвечает за выстрел, в машине включает тормоз. Клавиша R позволяет забрать трофей рядом с добычей. C меняет вид камеры в машине, H включает гудок, Q убирает или возвращает ружьё. На телефоне удерживайте кнопки движения, а другой рукой поворачивайте камеру. Для возврата нажмите «К сборке». Время суток и ветер доступны по значку шестерёнки.</p>'+
  '<p><b>Обзор при сборке.</b> Тяните за фон, чтобы повернуть камеру. Используйте колесо мыши или два пальца для масштаба. Сдвиг поля доступен правой кнопкой мыши или инструментом с ладонью. Чтобы изогнуть провод, потяните за его середину.</p>'+
  '<p><b>Диод.</b> В примере «Диод и направление тока» выберите диод и нажмите «Сменить полярность». Идеальный диод пропускает ток от анода к катоду без падения напряжения. Полоска на корпусе обозначает катод.</p>'+
  '<p><b>Направление тока.</b> Кнопка «Показать ток» запускает расчёт и показывает условное направление тока. Во внешней цепи он идёт от плюса к минусу. Чем больше ток в ветви, тем быстрее движутся маркеры. Их скорость условна. При нулевом или неопределённом токе маркеров нет.</p>'+
@@ -425,8 +425,8 @@ const mouseView=(()=>{
     last=null;
     document.body.classList.toggle('mouseLook',enabled);
     document.body.classList.toggle('mouseLocked',locked()&&enabled);
-    button.querySelector('span').textContent=enabled?'Курсор':'Обзор';
-    const hint=enabled?'Освободить курсор (V)':'Вернуть обзор мышью (V)';
+    button.querySelector('span').textContent=enabled?'К кнопкам':'К обзору';
+    const hint=enabled?'Освободить курсор (Esc)':'Вернуть обзор мышью (Esc)';
     button.title=hint;button.setAttribute('aria-label',hint);
     button.classList.toggle('resume',!enabled)
   }
@@ -462,36 +462,30 @@ const mouseView=(()=>{
     }
     refresh()
   });
+  // Listen across the viewport so overlays never interrupt an unlocked camera.
   document.addEventListener('mousemove',e=>{
-    if(!enabled||modal.open||!locked())return;
-    if(e.movementX||e.movementY)editor.look(e.movementX,e.movementY)
-  });
+    if(!editor?.walking||modal.open||e.sourceCapabilities?.firesTouchEvents)return;
+    if(button.hidden){button.hidden=false;enabled=true;refresh()}
+    if(!enabled)return;
+    const relative=locked()||!last;
+    const dx=relative?e.movementX:e.clientX-last.x;
+    const dy=relative?e.movementY:e.clientY-last.y;
+    last={x:e.clientX,y:e.clientY};
+    if(dx||dy)editor.look(dx,dy)
+  },true);
   canvas.addEventListener('mousedown',e=>{
     if(enabled&&locked()&&!modal.open&&e.button===0)
       editor.field.tap(canvas.clientWidth/2,canvas.clientHeight/2)
   });
-  function hover(e){
-    if(locked()||modal.open)return;
-    if(button.hidden){button.hidden=false;enabled=true;refresh()}
-    if(!enabled)return;
-    if(last)editor.look(e.clientX-last.x,e.clientY-last.y);
-    else if(e.movementX||e.movementY)editor.look(e.movementX,e.movementY);
-    last={x:e.clientX,y:e.clientY}
-  }
-  canvas.addEventListener('pointerenter',e=>{
-    if(enabled&&!locked()&&e.pointerType==='mouse')last={x:e.clientX,y:e.clientY}
-  });
-  canvas.addEventListener('pointerleave',()=>{last=null});
+  document.addEventListener('mouseleave',()=>{last=null});
   modal.addEventListener('close',capture);
-  window.addEventListener('blur',()=>{
-    if(enabled&&!modal.open)set(false)
-  });
-  return {toggle,locked,hover,release,
+  window.addEventListener('blur',()=>{last=null});
+  return {locked,release,
     enter(mouse){button.hidden=!mouse;set(mouse)},
     exit(){set(false)},
     escape(){
-      if(enabled)set(false);
-      else if(performance.now()-unlockedAt>200)walking(false)
+      if(button.hidden){walking(false);return}
+      if(performance.now()-unlockedAt>200)toggle()
     },
     get active(){return enabled},
     get desktop(){return fine.matches}
@@ -505,7 +499,6 @@ window.addEventListener('keydown',e=>{
   }
   if(editor.walking){
     if(e.code==='Escape'){if(!e.repeat)mouseView.escape()}
-    else if(e.code==='KeyV'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){if(!e.repeat)mouseView.toggle()}
     else if(e.code.startsWith('Arrow'))editor.movement.add(e.code.slice(5).toLowerCase());
     else if(!e.altKey&&!e.ctrlKey&&!e.metaKey)editor.field.key(e);
     e.preventDefault();return
@@ -541,11 +534,10 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointermove=e=>{
   if(editor.walking){
-    if(e.pointerType==='mouse')mouseView.hover(e);
     if(drag?.action==='look'&&drag.handle===e.pointerId){
       const q=pointer(e);
       if(distance(drag.start,q)>5)drag.moved=true;
-      if(e.pointerType!=='mouse'||!mouseView.active)editor.look(q.x-drag.last.x,q.y-drag.last.y);
+      if(e.pointerType!=='mouse')editor.look(q.x-drag.last.x,q.y-drag.last.y);
       drag.last=q
     }
     return

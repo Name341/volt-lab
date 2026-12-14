@@ -343,6 +343,18 @@ body.walking #library,.walking .tabs,.walking .actionbar,.walking #markers,.walk
 
 /* Full-screen excursion. All controls in this block belong to the walk view. */
 .walking header,.walking #readings{display:none!important}
+#walk{background:#08775f;color:white;gap:7px;padding:0 13px;border-radius:10px;font-weight:750;box-shadow:0 2px 6px #004a3526}
+#walk:hover{background:#075e4c}
+@media(min-width:741px) and (max-width:1120px) and (min-height:511px){
+ .rightup{flex-direction:row}
+ #walk{position:absolute;top:calc(100% + 9px);right:0;border:2px solid white;height:43px}
+}
+@media(max-width:740px),(max-height:510px){
+ #walk{position:fixed;left:12px;bottom:calc(77px + 92px + env(safe-area-inset-bottom));height:43px;border:2px solid white;padding:0 11px;font-size:.84rem;box-shadow:0 3px 12px #002a2544}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #walk{left:108px;bottom:53px;height:38px}
+}
 .walking #canvas{cursor:default!important}
 .walking.mouseLook #canvas{cursor:crosshair!important}
 .walking.mouseLocked:not(.inVan):not(.hasKit) #walkUI::after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;background:#fff;border-radius:50%;box-shadow:0 0 0 1px #16302ccd,0 1px 5px #0007;pointer-events:none}

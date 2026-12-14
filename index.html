@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <title>ВольтЛаб — электрические цепи</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23245ff7'/%3E%3Cpath d='M23 4 8 23h10l-2 13 16-21H21z' fill='white'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=walk2">
 </head>
 <body>
 <header>
@@ -37,7 +37,7 @@
     <button id="redo" title="Повторить (Ctrl + Y)" data-icon="Redo2"></button>
    </div>
    <div class="float rightup actionbar">
-    <button id="walk" title="Прогулка и поездка на УАЗе (WASD)" data-icon="Footprints"></button>
+    <button id="walk" title="Прогулка и поездка на УАЗе (WASD)"><i data-icon="Footprints"></i>Прогулка</button>
     <button id="labels" data-icon="Eye" title="Подписи компонентов"></button>
     <button id="full" data-icon="Maximize" title="Во весь экран"></button>
    </div>
@@ -59,7 +59,7 @@
    <div id="walkUI" hidden>
     <button class="float" id="backTable"><i data-icon="LampDesk"></i>К сборке</button>
     <div id="fieldSystem">
-     <button id="mouseView" aria-keyshortcuts="V" hidden><kbd>V</kbd><span>Курсор</span></button>
+     <button id="mouseView" aria-keyshortcuts="Escape" hidden><kbd>Esc</kbd><span>К кнопкам</span></button>
      <button id="safariBook" title="Карта и журнал животных"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="5" cy="10" rx="2.2" ry="3.1"/><ellipse cx="10" cy="5.6" rx="2.2" ry="3.1"/><ellipse cx="16" cy="5.9" rx="2.2" ry="3.1"/><ellipse cx="20" cy="11" rx="2.2" ry="3.1"/><path d="M5 18Q5 15 10 11Q12 9 15 12Q20 17 18 20Q16 22 12 20Q5 22 5 18"/></svg><span id="safariCount">0 / 6</span></button>
      <button id="safariAudio" title="Звуки поля" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="loud" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="quiet" d="m16 9 6 6m-6 0 6-6"/></svg></button>
      <button id="fieldSettings" data-icon="Settings" title="Освещение и ветер"></button>
@@ -117,5 +117,5 @@
 <script src="js/scene.js"></script>
 <script src="js/diagram.js"></script>
 <script src="js/scope.js"></script>
-<script src="js/app.js"></script>
+<script src="js/app.js?v=walk2"></script>
 </body></html>
