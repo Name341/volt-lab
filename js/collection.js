@@ -128,19 +128,54 @@ fieldModules.push(api=>{
 
 fieldModules.push(api=>{
   const {s,items3d,button,handlers,ctx}=api;
-  const skins=['Голубая сталь','Северное сияние','Расплавленная магма','Галактика','Чёрный карбон','Голограмма','Золотой дракон','Кровавая луна'];
-  const colors=['#8bbee1','#2addbd','#ff7928','#8963eb','#536674','#fe57c2','#ffc544','#ff4256'];
-  const names=['Грань','Волна','Комета'],rarity=['Стандарт','Редкий','Редкий','Эпический','Стандарт','Эпический','Легендарный','Легендарный'];
-  Object.assign(s,{unlocked:[0],skin:0,blade:0});
+  const skins=['Голубая сталь','Северное сияние','Расплавленная магма','Галактика','Чёрный карбон','Голограмма','Золотой дракон','Кровавая луна','Шахматы','Сакура','Цифровой лес','Коралловый риф','Неоновая сеть','Затмение'];
+  const colors=['#8bbee1','#2addbd','#ff7928','#8963eb','#536674','#fe57c2','#ffc544','#ff4256','#e8efff','#ffaccf','#97ce69','#ff7967','#46faff','#ffce68'];
+  const names=['Грань','Волна','Комета'],rarity=['Стандарт','Редкий','Редкий','Эпический','Стандарт','Эпический','Легендарный','Легендарный','Стандарт','Стандарт','Редкий','Редкий','Эпический','Легендарный'];
+  Object.assign(s,{unlocked:[0,8,9],skin:0,blade:0});
   const knife=items3d[5],{blade,variants}=knife.userData;
   let preview,spin=0,roll=0,scene,camera,copy,frame,prize=-1;
-  const tiers=['#91a6b6','#5099f5','#5099f5','#ac61dc','#91a6b6','#ac61dc','#d89b2a','#d89b2a'];
+  const tiers=['#91a6b6','#5099f5','#5099f5','#ac61dc','#91a6b6','#ac61dc','#d89b2a','#d89b2a','#91a6b6','#91a6b6','#5099f5','#5099f5','#ac61dc','#d89b2a'];
   const textures=[];
   function finish(id){
     const map=sheet(512,256,(c,w,h)=>{
       const rnd=fieldSeed(51+id),gr=c.createLinearGradient(0,0,w,h);
       gr.addColorStop(0,'#777');gr.addColorStop(.52,'#fff');gr.addColorStop(1,'#85858c');c.fillStyle=gr;c.fillRect(0,0,w,h);
-      if(id===4||id===6){
+      if(id===8||id===10){
+        for(let y=0;y<h;y+=16)for(let x=0;x<w;x+=16){
+          c.fillStyle=id===8?((x+y)%32?'#101422':'#ffffff65'):['#142719','#354c25','#ffffff22','#121d1677'][Math.floor(rnd()*4)];
+          c.fillRect(x,y,16,16)
+        }
+      }else if(id===9){
+        c.fillStyle='#451839';c.fillRect(0,0,w,h);
+        for(let i=0;i<48;i++){
+          c.save();c.translate(rnd()*w,rnd()*h);c.rotate(rnd()*pi);
+          c.fillStyle=i%3?'#fff':'#ce638d';
+          for(let j=0;j<5;j++){
+            c.rotate(2*pi/5);c.beginPath();c.ellipse(0,9,5,8,0,0,2*pi);c.fill()
+          }
+          c.restore()
+        }
+      }else if(id===11){
+        c.strokeStyle='#571b36';c.lineWidth=4;
+        for(let y=0;y<=h+32;y+=32)for(let x=0;x<=w;x+=64){
+          for(let r=8;r<=32;r+=8){
+            c.beginPath();c.arc(x+y%64,y,r,pi,2*pi);c.stroke()
+          }
+        }
+      }else if(id===12){
+        c.fillStyle='#06102a';c.fillRect(0,0,w,h);
+        c.strokeStyle='white';c.shadowColor='#00ffff';c.shadowBlur=8;c.lineWidth=3;
+        for(let x=-h;x<=w+h;x+=64){
+          c.beginPath();c.moveTo(x-h,h);c.lineTo(x,0);c.lineTo(x+h,h);c.stroke()
+        }
+      }else if(id===13){
+        for(let x=64;x<w;x+=128)for(let y=64;y<h;y+=128){
+          const halo=c.createRadialGradient(x,y,30,x,y,64);
+          halo.addColorStop(0,'#fff');halo.addColorStop(1,'#100921');
+          c.fillStyle=halo;c.fillRect(x-64,y-64,128,128);
+          c.fillStyle='#100921';c.beginPath();c.arc(x+4,y,31,0,2*pi);c.fill()
+        }
+      }else if(id===4||id===6){
         for(let y=0;y<280;y+=14)for(let x=-14;x<530;x+=24){
           c.strokeStyle='#251806aa';c.lineWidth=4;c.beginPath();c.arc(x+(y%28?12:0),y,12,0,pi);c.stroke()
         }
@@ -157,8 +192,8 @@ fieldModules.push(api=>{
   }
   function paint(t){
     const map=textures[s.skin]??=finish(s.skin);
-    if(blade.map!==map){blade.map=blade.emissiveMap=map;blade.iridescence=[1,3,5].includes(s.skin)?.92:.08;blade.needsUpdate=true}
-    if([1,2,5].includes(s.skin))map.offset.x=t*.07;
+    if(blade.map!==map){blade.map=blade.emissiveMap=map;blade.iridescence=[1,3,5,12,13].includes(s.skin)?.92:.08;blade.needsUpdate=true}
+    if([1,2,5,12].includes(s.skin))map.offset.x=t*.07;
     variants.forEach((v,i)=>v.visible=i===s.blade);
     blade.color.set(colors[s.skin]);
     if([1,2,3,5,7].includes(s.skin))blade.color.offsetHSL(.073*Math.sin(t*2),0,.1*Math.cos(t*2));
@@ -170,7 +205,7 @@ fieldModules.push(api=>{
   handlers.buy=()=>{if(s.coins<30)return 'Нужно 30 монет';s.coins-=30;s.cases++};
   handlers.case=()=>{
     if(!s.cases)return;
-    const pool=[1,1,1,2,2,2,3,3,4,4,4,5,5,6,7];
+    const pool=[1,1,1,2,2,2,3,3,4,4,4,5,5,6,7,10,10,10,11,11,11,12,12,13];
     const i=pool[Math.floor(Math.random()*pool.length)];s.cases--;prize=i;
     const duplicate=s.unlocked.includes(i);
     if(duplicate)s.coins+=15;else{s.unlocked.push(i);s.skin=i}
