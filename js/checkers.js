@@ -46,6 +46,34 @@ function bearMatch(){
   return {cells,moves,play,reply,get turn(){return turn},get chain(){return chain},get result(){return result}}
 }
 
+// Paint each disc at a fixed resolution, independent of button grid sizing.
+function drawChecker(cell,piece){
+  const disc=document.createElement('canvas');
+  disc.width=disc.height=128;
+  disc.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
+  const c=disc.getContext('2d'),white=piece>0;
+  function circle(y,r,color){
+    c.fillStyle=color;c.beginPath();c.arc(64,y,r,0,Math.PI*2);c.fill()
+  }
+  if(!piece)circle(64,22,'#7effc6');
+  else{
+    circle(68,52,'#421e13');
+    circle(62,52,cell.disabled?'#462015':'#78ffd2');
+    circle(62,47,white?'#c89c6d':'#821920');
+    circle(59,46,white?'#fff9e6':'#ff7961');
+    const fill=c.createLinearGradient(0,20,0,100);
+    fill.addColorStop(0,white?'#fffef9':'#ff543c');
+    fill.addColorStop(1,white?'#ecd1a3':'#ad1423');
+    circle(61,40,fill);
+    c.strokeStyle=white?'#d4ad77':'#982d20';c.lineWidth=3;c.stroke();
+    if(Math.abs(piece)===2){
+      c.font='bold 62px sans-serif';c.textAlign='center';
+      c.fillStyle=white?'#773a17':'#ffe7a3';c.fillText('★',64,82)
+    }
+  }
+  cell.style.position='relative';cell.append(disc)
+}
+
 fieldModules.push(api=>{
   const {root,actions,maps,hooks,s,handlers,button,say}=api;
   const x=-9,z=10,g=group(root,x,0,z),wood=material(0x824529),tan=material(0xe4b67b),
@@ -100,13 +128,15 @@ fieldModules.push(api=>{
       again.hidden=!game.result;
       $('#bearStatus').textContent=({win:'Победа! В рюкзаке +1 водка',loss:'Медведь выиграл',draw:'Ничья'})[game.result]||
         (!mine?'Медведь думает…':game.chain>=0?'Продолжайте взятие':moves[0].over>=0?'Ваш ход · нужно взять':'Ваш ход · белые');
+      const count=side=>game.cells.filter(p=>p*side>0).length;
+      $('#bearStatus').textContent+=' · '+count(1)+' : '+count(-1);
       board.replaceChildren();
       game.cells.forEach((piece,i)=>{
         const cell=document.createElement('button'),dest=moves.find(m=>m.from===selected&&m.to===i);
         cell.className=((i+(i>>3))%2?'brown ':'')+(selected===i?'picked':dest?'target':'');
         cell.disabled=!mine||!dest&&!moves.some(m=>m.from===i);
         cell.setAttribute('aria-label','abcdefgh'[i%8]+(8-(i>>3))+(piece>0?' белая':piece<0?' красная':''));
-        if(piece)cell.innerHTML='<i class="'+(piece>0?'white':'ruby')+'">'+(Math.abs(piece)===2?'★':'')+'</i>';
+        if(piece||dest)drawChecker(cell,piece);
         cell.onclick=()=>{if(dest)move(dest);else{selected=i;draw()}};
         board.append(cell)
       });

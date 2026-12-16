@@ -566,8 +566,3 @@ body.walking #library,.walking .tabs,.walking .actionbar,.walking #markers,.walk
 #bearBoard button{position:relative;display:block;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:#f6d69d;opacity:1;transform:none;touch-action:manipulation}
 #bearBoard .brown{background:#865032}
 #bearBoard .picked{background:#13765e}
-#bearBoard .target:after{content:"";position:absolute;inset:33%;border-radius:100%;background:#7effc6;box-shadow:0 0 0 4px #08392e55}
-#bearBoard i{position:absolute;inset:11%;display:grid;place-items:center;pointer-events:none;border-radius:100%;font:normal bold min(4vw,2.7dvh) Arial;box-shadow:inset 0 0 0 3px #ffffff42,inset 0 0 0 5px #34130d35,0 3px 1px #351810}
-#bearBoard .white{background:radial-gradient(at 35% 20%,white,#eed3a5);color:#773a17}
-#bearBoard .ruby{background:radial-gradient(at 35% 20%,#f56145,#931d18);color:#ffe7a3}
-#bearBoard button:enabled i{outline:2px solid #8cebc3}
