@@ -559,3 +559,15 @@ body.walking #library,.walking .tabs,.walking .actionbar,.walking #markers,.walk
  #fieldAlert{top:60px;font-size:11px}
 }
 .tasklog{display:flex;flex-wrap:wrap;gap:6px}.tasklog span{border-radius:8px;padding:6px 9px;background:#eef3fa;color:#42516d;font-size:12px}.tasklog .earned{background:#d6f7ed;color:#136344}#preview canvas{cursor:grab}#preview canvas:active{cursor:grabbing}
+
+#bearGame{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:12px;color:#422919}
+#bearStatus{font-weight:800;text-align:center}
+#bearBoard{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:min(100%,52dvh);aspect-ratio:1;border:6px solid #613a28;border-radius:8px;overflow:hidden;box-shadow:0 4px 10px #40251535}
+#bearBoard button{display:grid;place-items:center;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:#f6d69d;opacity:1;transform:none;touch-action:manipulation}
+#bearBoard .brown{background:#865032}
+#bearBoard .picked{background:#13765e}
+#bearBoard .target:after{content:"";width:34%;aspect-ratio:1;border-radius:100%;background:#7effc6;box-shadow:0 0 0 4px #08392e55}
+#bearBoard i{display:grid;place-items:center;width:78%;aspect-ratio:1;border-radius:100%;font:normal bold min(4vw,2.7dvh) Arial;box-shadow:inset 0 0 0 3px #ffffff42,inset 0 0 0 5px #34130d35,0 3px 1px #351810}
+#bearBoard .white{background:radial-gradient(at 35% 20%,white,#eed3a5);color:#773a17}
+#bearBoard .ruby{background:radial-gradient(at 35% 20%,#f56145,#931d18);color:#ffe7a3}
+#bearBoard button:enabled i{outline:2px solid #8cebc3}

@@ -168,6 +168,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       camera.rotation.set(tilt,angle,ex.lean||0,'YXZ')
     }
     camera.fov=fov;camera.aspect=aspect;camera.clearViewOffset();camera.position.copy(eye);
+    ex.swayCamera(camera);
     camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
     nature.roam(true,eye);
     if(hand.visible){
