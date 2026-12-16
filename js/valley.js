@@ -1,5 +1,5 @@
 'use strict';
-const fieldPrefs={weather:0,cycle:false,outbreak:false,quality:matchMedia('(pointer:coarse)').matches?1:2};
+const fieldPrefs={weather:0,cycle:false,outbreak:true,quality:matchMedia('(pointer:coarse)').matches?1:2};
 const fieldWeather=['Ясно','Дождь','Туман','Гроза','Смена погоды'];
 const fieldPlaces=[[-51,-36,'Деревня'],[37,19,'АЗС'],[39,-54,'Гараж'],[85,-35,'Завод'],[-74,-67,'Озеро'],[-48,55,'Лес'],[25,92,'Мост'],[0,0,'Лагерь'],[-113,36,'Берёзки'],[64,119,'Северная'],[88,64,'Причал'],[-104,-15,'Депо'],[109,-78,'Карьер']];
 function makeValley(root,scene,nature){
@@ -30,6 +30,7 @@ function makeValley(root,scene,nature){
     const o=mesh(district,river?new T.PlaneGeometry(w,h):new T.CircleGeometry(1,72),water,x,.014,z);
     if(!river)o.scale.set(w/2,h/2,1);o.rotation.x=-half;o.castShadow=false
   }
+  const opening=type=>type?1.9:.95;
   function house(x,z,type){
     const w=type===3?15:8;
     buildings.push({x,z,type,w,g:null});obstacles.push({x,z,r:w*.55})
@@ -37,16 +38,30 @@ function makeValley(root,scene,nature){
   function loadHouse({x,z,type}){
     const g=group(district,x,0,z),block=(...a)=>fBox(g,...a),factory=type===3,w=factory?15:8,h=factory?7:3.6;
     const stripe=material(0x675444,.14,.89);
-    block(type===0?cream:metal,0,h/2,0,w,h,6);
-    block(sand,0,.25,0,w+.12,.5,6.12);
+    const wall=type?metal:cream,gap=opening(type),panel=w/2-gap,top=type?2.75:2.45;
+    block(sand,0,.025,0,w,.05,6);
+    block(wall,0,h/2,-2.9,w,h,.2);
+    block(wall,0,(h+top)/2,2.9,2*gap,h-top,.2);
+    for(const side of [-1,1]){
+      block(wall,side*(w/2-.1),h/2,0,.2,h,6);
+      block(wall,side*(gap+panel/2),h/2,2.9,panel,h,.2);
+      block(wood,side*(gap+.06),top/2,3.04,.12,top,.12);
+      block(stripe,side*(w/2-.16),.24,0,.14,.4,5.6)
+    }
+    block(wood,0,top+.06,3.04,2*gap+.24,.12,.12);
+    block(cream,0,h-.08,0,w,.14,6);
+    const lamp=material(0xffedb2,0,.5,{emissive:0xffda83,emissiveIntensity:1});
+    block(lamp,0,top+.23,3.12,.62,.13,.12);
+    block(lamp,0,h-.18,0,1.35,.08,.42);
+    for(let i=0;i<3;i++)block(wood,0,.64+i*.48,-2.72,2.6,.06,.2);
+    for(let i=-1;i<=1;i++)block(i?metal:red,i*.77,.87,-2.68,.54,.39,.2);
+    for(let j=1;j<12;j++)block(stripe,0,.052,j*.5-3,w-.4,.006,.014);
     if(!type){
       for(const s of [-1,1])block(tile,0,h+.76,s*1.75,w+.82,.23,4).rotation.x=.45*s;
-      block(wood,0,1.14,3.04,1.32,2.28,.2);
       block(red,-2,4.35,-1,.6,2,.56)
     }else{
       block(cream,0,h,0,w+.4,.25,6.4);
-      block(metal,0,1.35,3.04,3.8,2.7,.1);
-      for(let j=0;j<9;j++)block(sand,0,.2+j*.29,3.11,3.8,.045,.02);
+
       print(g,0,h-.43,3.08,w*.59,.54,fieldPlaces[type][2].toUpperCase(),'#ffedc8',0)
     }
     for(const s of [-1,1]){
@@ -62,14 +77,14 @@ function makeValley(root,scene,nature){
       for(let k of [-1,1]){
         for(let j=0;j<6;j++)block(wood,k*(4.025+j*.001),h+.12+j*.22,0,.12,.21,6-j*.95);
         for(let j=0;j<3;j++)block(stripe,k*w*.35,1.35+j*.37,3.22,1.92,.17,.086).rotation.z=Math.sin(x*k+j)*.31;
-        for(let j=0;j<13;j++)block(sand,0,.6+j*.236,k*3.012,w,.016,.026)
+        if(k<0)for(let j=0;j<13;j++)block(sand,0,.6+j*.236,k*3.012,w,.016,.026)
       }
       for(let i=0;i<6;i++)block(wood,-3.6+i*.48,.6,4.42,.24,1.18,.08).rotation.z=.15*Math.cos(i+x);
       block(wood,-2.36,.74,4.42,3.25,.13,.11);
       block(sand,0,.112,3.6,1.9,.224,1.1)
     }else{
       for(let side of [-1,1])for(let n=0;n<16;n++)block(steel,side*(w*.5+.03),h*.5,n*.373-2.8,.047,h-.1,.038);
-      for(let n=0;n<11;n++)block(wood,(n-5)*.37,.11,3.43,.17,.2,.08).rotation.z=.57
+      block(yellow,0,.06,3.12,3.8,.02,.22)
     }
     fieldShadow(g,w*2,12);fieldBatch(g);return g
   }
@@ -79,7 +94,12 @@ function makeValley(root,scene,nature){
   for(const [x,z,k] of [[-113,36,0],[-100,36,0],[-111,22,0],[-104,-15,2],[64,119,1],[49,121,2],[74,68,0],[90,69,0],[110,-60,3],[67,-33,3]])house(x,z,k);
   function wet(x,z){return Math.abs(z-92)<5.6&&Math.abs(x-25)>3.3||lakes.some(([cx,cz,w,h])=>((x-cx)*2/w)**2+((z-cz)*2/h)**2<1)}
   function blocked(x,z,r){
-    return wet(x,z)||buildings.some(o=>Math.abs(o.x-x)<o.w/2+r&&Math.abs(o.z-z)<3+r)||
+    return wet(x,z)||buildings.some(o=>{
+      const dx=Math.abs(o.x-x),dz=z-o.z;
+      if(dx>=o.w/2+r||Math.abs(dz)>=3+r)return false;
+      if(r>=1||dx>o.w/2-.2-r||dz< -2.8+r)return true;
+      return dz>2.8-r&&dx>opening(o.type)-r
+    })||
       trees.some(o=>(o.x-x)**2+(o.z-z)**2<(.21+r)**2)
   }
   for(let i=0;i<620;i++){

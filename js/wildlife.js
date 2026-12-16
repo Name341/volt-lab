@@ -264,7 +264,7 @@ function animalSimulation(){
   ];
   for(const [kind,x,z,yaw] of starting){
     all.push({kind,spec:species[kind],x,z,yaw,goal:yaw,v:0,phase:rand()*6.28,seed:rand()*20,lower:0,
-      alert:0,flight:0,rest:kind===2?0:rand()*3+1.4,next:2+rand()*3,life:'roaming',fall:null,panic:0,heard:null})
+      chasing:false,cooldown:0,windup:0,alert:0,flight:0,rest:kind===2?0:rand()*3+1.4,next:2+rand()*3,life:'roaming',fall:null,panic:0,heard:null})
   }
   // A downed animal remains at its last position until it is collected.
   // Elapsed time, rather than a frame count, controls the fall.
@@ -326,9 +326,13 @@ function animalSimulation(){
       }
       a.next-=dt;a.rest=dec(a.rest,dt);
       const near=Math.hypot(a.x-observer.x,a.z-observer.z);
-      if(!a.infected&&near<s.space*(observer.speed>3?1.5:1)&&a.flight<.28)startle(a,observer.x,observer.z,'steps',.6);
+      if(!a.chasing&&!a.infected&&near<s.space*(observer.speed>3?1.5:1)&&a.flight<.28)startle(a,observer.x,observer.z,'steps',.6);
       let speed=s.pace,goal=a.goal;
-      if(a.flight>0){
+      if(a.chasing){
+        a.rest=a.alert=a.flight=0;
+        goal=Math.atan2(observer.z-a.z,observer.x-a.x);
+        speed=Math.min(s.sprint,Math.max(0,(near-1.42)*2.1))
+      }else if(a.flight>0){
         if(a.alert>0){
           a.alert=dec(a.alert,dt);speed=0;
           goal=k===2||k===3?a.away+Math.PI:a.yaw
@@ -365,7 +369,7 @@ function animalSimulation(){
         }
       }
       const radius=Math.hypot(a.x,a.z);
-      if(radius>72&&Math.cos(goal)*a.x+Math.sin(goal)*a.z>0){
+      if(!a.chasing&&radius>72&&Math.cos(goal)*a.x+Math.sin(goal)*a.z>0){
         a.goal=goal=Math.atan2(-a.z,-a.x)+Math.sin(a.seed)*.65;a.away=goal
       }
       let vx=Math.cos(goal),vz=Math.sin(goal);

@@ -130,7 +130,7 @@ function expedition(ctx){
     near=ctx.driving?null:api.ride||actions.filter(a=>a.g.visible&&dist(player,a)<1.65).sort((a,b)=>dist(player,a)-dist(player,b))[0]||items.find(o=>o.g.visible&&dist(player,o)<2.55)||s.base.find(o=>o.id===2&&dist(player,o)<2.7);
     $('#useNear').hidden=!near;
     if(near)$('#useNear').textContent=near.use?'E · '+near.label:near.id===2?'E · Верстак −5 монет':'E · Взять припасы';
-    $('#vitals').innerHTML=(fieldPrefs.outbreak?['hp','energy','food','virus']:['energy']).map(k=>'<div class="'+k+'"><span>'+({hp:'Жизнь',energy:'Силы',food:'Еда',virus:'Вирус'})[k]+'</span><meter min="0" max="100" value="'+s[k]+'"></meter></div>').join('');
+    $('#vitals').innerHTML=(fieldPrefs.outbreak?['hp','energy','food','virus']:['hp','energy']).map(k=>'<div class="'+k+'"><span>'+({hp:'Жизнь',energy:'Силы',food:'Еда',virus:'Вирус'})[k]+'</span><meter min="0" max="100" value="'+s[k]+'"></meter></div>').join('');
     $('#leap').hidden=ctx.driving;
     $('#inspectGear').hidden=ctx.driving||ctx.equipped<0;
     $('#inspectGear').onclick=keys.KeyG

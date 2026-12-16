@@ -25,6 +25,10 @@ fieldModules.push(api=>{
     const scale=[1,.94,1.24][type];g.scale.set(scale*(type===2?1.32:1),scale,scale);
     const a=2.38*i+.4,r=i?22+rand()*74:15;
     const zed={g,body,limbs,x:r*Math.sin(a),z:-r*Math.cos(a),type,scale,hp:[2,1,4][type],phase:i*3,alert:0,turn:a,cool:0,fall:0};
+    if(i>=15){
+      const room=valley.buildings[i-15];
+      zed.x=room.x;zed.z=room.z-1;zed.turn=0
+    }
     while(valley.blocked(zed.x,zed.z,.35))zed.x+=1;
     return zed
   }
@@ -59,10 +63,26 @@ fieldModules.push(api=>{
   api.hooks.push((dt,t,p)=>{
     if(active!==fieldPrefs.outbreak){
       active=infected.visible=fieldPrefs.outbreak;
-      if(active&&!horde.length)for(let i=0;i<15;i++)horde.push(Object.assign(spawn(i),api.savedHorde?.[i]));
+      if(active&&!horde.length)for(let i=0;i<19;i++)horde.push(Object.assign(spawn(i),api.savedHorde?.[i]));
       if(active&&api.savedHorde)api.savedHorde=null;
       wild.all.forEach((a,i)=>{a.infected=active&&(a.infected||[3,8,11,12,16].includes(i));markers[i].visible=!!a.infected});
       say(active?'Заражение · Красные метки на карте':'Спокойная прогулка')
+    }
+    for(const a of wild.all){
+      if(a.kind!==3)continue;
+      const d=dist(player,a);
+      a.chasing=a.life==='roaming'&&!ctx.driving&&d<(a.chasing?17:10)&&valley.clear(a,player,api.wall);
+      a.cooldown=Math.max(0,(a.cooldown||0)-dt);
+      if(!a.chasing||d>2.15||a.cooldown){
+        a.windup=0;continue
+      }
+      if(!a.windup)say('Медведь атакует!',.65);
+      a.windup+=dt;
+      if(a.windup>=.55){
+        a.cooldown=2;a.windup=0;
+        if(api.guard)s.energy=Math.max(0,s.energy-10);
+        else if(api.jump<.48)hurt(20)
+      }
     }
     if(!active)return;
     bite-=dt;
@@ -122,8 +142,8 @@ fieldModules.push(api=>{
       markers[i].visible=!!a.infected;
       if(!a.infected)return;
       markers[i].position.y=a.k*1.76+Math.sin(t*3)*.07;
-      if(dist(p,a)<1.7&&valley.clear(a,p,api.wall))contact(6);
-      if(dist(p,a)<12&&a.flight<=0){a.goal=Math.atan2(p.z-a.z,p.x-a.x);a.rest=0}
+      if(a.kind!==3&&dist(p,a)<1.7&&valley.clear(a,p,api.wall))contact(6);
+      if(a.kind!==3&&dist(p,a)<12&&a.flight<=0){a.goal=Math.atan2(p.z-a.z,p.x-a.x);a.rest=0}
     })
   })
 });
