@@ -7,7 +7,7 @@ function expedition(ctx){
   const el=$('#walkUI'),pages={},hooks=[],handlers={},items=[],keys={},maps=[],actions=[];
   const pane=document.createElement('div');pane.id='trail';el.append(pane);
   pane.innerHTML='<button id="bag">Рюкзак <kbd>Tab</kbd></button><div id="vitals"></div><button id="useNear" hidden></button><div id="touchTools"><button id="leap">Прыжок</button><button id="inspectGear" hidden>Осмотр</button></div><div id="effects"></div>';
-  const labels=['Рюкзак','База','Снаряжение','Коллекция','Гараж','Электрика','Радиостанции','Эффекты'];
+  const labels=['Рюкзак','База','Снаряжение','Коллекция','Гараж','Электрика','Радиостанции','Препараты'];
   let page=0,stamp=0,near=null,jump=0,vy=0,dead=false;
   const button=(id,label,disabled=false)=>'<button data-do="'+id+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
   function open(id=0){
@@ -83,7 +83,7 @@ function expedition(ctx){
   handlers.build=id=>{
     const x=player.x-3*Math.sin(ctx.angle),z=player.z-3*Math.cos(ctx.angle);
     if(ctx.driving||Math.hypot(x,z)>22)return 'Стройте пешком в радиусе 22 м от лаборатории';
-    if(valley.blocked(x,z,1.5)||dist({x,z},ctx.garagePoint)<3.9||items.some(o=>o.g.visible&&dist(o,{x,z})<1.8)||dist({x,z},ctx.home)<2||api.wall(x,z,1.5)||Math.hypot(x,z)<3||dist({x,z},car)<4||dist({x,z},ctx.bench.position)<2.7)return 'Здесь мало места. Повернитесь в другую сторону';
+    if(actions.some(a=>a.reserveSpace&&dist(a,{x,z})<1.6)||valley.blocked(x,z,1.5)||dist({x,z},ctx.garagePoint)<3.9||items.some(o=>o.g.visible&&dist(o,{x,z})<1.8)||dist({x,z},ctx.home)<2||api.wall(x,z,1.5)||Math.hypot(x,z)<3||dist({x,z},car)<4||dist({x,z},ctx.bench.position)<2.7)return 'Здесь мало места. Повернитесь в другую сторону';
     if(s.scrap<costs[id])return 'Недостаточно деталей';
     const obj={x,z,id};s.base.push(obj);s.scrap-=costs[id];build(obj);quest('Первая постройка');modal.close()
   };

@@ -1,7 +1,7 @@
 'use strict';
 fieldModules.push(api=>{
   const {root,ctx,button,handlers,pages,hooks,wild,say}=api;
-  const modes=[
+  const items=[
     ['Тестостерон','Лунный прыжок','Прыжки втрое выше обычных.'],
     ['Нандролон','Звери-пружинки','Звери растягиваются и сжимаются в такт.'],
     ['Станозолол','Карнавал','Вокруг тебя кружится вихрь конфетти.'],
@@ -16,13 +16,54 @@ fieldModules.push(api=>{
   ];
   let remaining=0,party,ghost,next=0;
   api.funMode=-1;
-  pages[7]=()=>'<h3>Эффекты · 60 секунд</h3><p>Все эффекты вымышлены. В жизни эти вещества так не действуют.</p>'+
-    (remaining?'<div class="stock"><strong>'+modes[api.funMode][1]+' · '+Math.ceil(remaining)+' с</strong>'+button('funOff','Отключить')+'</div>':'')+
-    [0,7,8,9,1,2,5,6,10,3,4].map(i=>{
-      const [name,title,help]=modes[i];
-      const heading={0:'Тестостерон',1:'Другие стероиды',10:'Другие режимы'}[i];
-      return (heading?'<h3>'+heading+'</h3>':'')+
-      '<div class="stock"><strong>'+name+'</strong>'+button('fun-'+i,title,i===api.funMode)+'</div><p>'+help+'</p>'}).join('');
+  const {s,actions,maps,valley}=api;
+  s.preparations=items.map(()=>0);
+  s.refills=items.map(()=>0);
+  const spots=[[6,8],[-6,6],[1,-10],...valley.buildings.slice(0,8).map(b=>[b.x,b.z+.5])];
+  const violet=material(0x7432aa),white=material(0xfaf2ff);
+  const glow=new T.MeshBasicMaterial({color:0xe798ff});
+  const pickups=spots.map(([x,z],i)=>{
+    const g=group(root,x,0,z);
+    cyl(g,white,0,.32,0,.19,.5,0,.19,12);
+    cyl(g,violet,0,.6,0,.21,.12,0,.21,12);
+    cyl(g,violet,0,.32,0,.195,.23,0,.195,12);
+    fieldBatch(g);
+    const gem=mesh(g,new T.OctahedronGeometry(.16),glow,0,1,0);
+    const pickup={x,z,g,gem,reserveSpace:true,label:'Взять · '+items[i][0],use(){
+      if(s.refills[i]>0||!g.visible)return;
+      s.preparations[i]++;s.refills[i]=120;g.visible=false;
+      api.save?.();say(items[i][0]+' +1 · Рюкзак → Препараты',3)
+    }};
+    actions.push(pickup);
+    return pickup
+  });
+  maps.push((c,X,Z,k,big)=>{
+    c.save();c.lineWidth=1.5;c.strokeStyle='#fff';c.fillStyle='#be52fa';
+    const r=big?7:5;
+    for(const {x,z,g} of pickups)if(g.visible){
+      c.save();c.translate(X(x),Z(z));c.rotate(pi/4);
+      c.fillRect(-r,-r,r*2,r*2);c.strokeRect(-r,-r,r*2,r*2);c.restore()
+    }
+    c.restore()
+  });
+  hooks.push((dt,t)=>{
+    pickups.forEach(({g,gem},i)=>{
+      s.refills[i]=Math.max(0,s.refills[i]-dt);
+      g.visible=!s.refills[i];
+      if(g.visible){gem.rotation.y=t*2;gem.position.y=1+.09*Math.sin(t*3+i)}
+    })
+  });
+  pages[7]=()=>'<h3>Препараты · '+s.preparations.reduce((a,b)=>a+b,0)+' шт.</h3>'+
+    '<p>Ищи фиолетовые ромбы у лагеря и в зданиях. Подойди пешком и нажми E или «Взять». Эффекты вымышлены и длятся 60 секунд.</p>'+
+    (remaining?'<div class="stock"><strong>'+items[api.funMode][1]+' · '+Math.ceil(remaining)+' с</strong>'+button('funOff','Завершить эффект')+'</div>':'')+
+    items.map(([name,title,help],i)=>{
+      const count=s.preparations[i],spot=pickups[i];
+      const hint=s.refills[i]?'Появится через '+Math.ceil(s.refills[i])+' с':
+        (i<3?'У лагеря':'В здании')+' · '+Math.round(api.dist(api.body,spot))+' м';
+      return '<div class="stock"><strong>'+name+' × '+count+'</strong>'+
+        (count?button('applyItem-'+i,'Применить',remaining>0):'<small>'+hint+'</small>')+
+        '</div><p><b>'+title+'</b> · '+help+'</p>'
+    }).join('');
   let swarm;
   function particles(){
     const shapes=[new T.SphereGeometry(.16,12,8),new T.ConeGeometry(.09,.95,6),new T.OctahedronGeometry(.12)];
@@ -62,10 +103,11 @@ fieldModules.push(api=>{
     api.funMode=-1;remaining=0
   }
   handlers.funOff=()=>{reset();return 'Эффекты отключены'};
-  handlers.fun=i=>{
-    if(!modes[i])return;
+  handlers.applyItem=i=>{
+    if(remaining>0||!items[i]||!s.preparations[i])return;
+    s.preparations[i]--;api.save?.();
     reset();api.funMode=i;remaining=60;next=0;
-    modal.close();say(modes[i][1]+' · 60 с')
+    modal.close();say(items[i][1]+' · 60 с')
   };
   const hide=api.hide;
   api.hide=()=>{reset();hide?.()};

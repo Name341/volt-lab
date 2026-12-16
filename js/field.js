@@ -504,7 +504,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       const range=Math.round(Math.min(...wild.all.filter(a=>a.kind===i&&a.life==='roaming').map(a=>distance(driving?car:player,a))));
       return '<div><strong>'+(i+1)+'. '+s.name+'</strong><b>'+(Number.isFinite(range)?range+' м':'—')+' · '+trophies[i]+' ✓</b><small>'+s.habit+'</small></div>'
     }).join('');
-    showDialog('Карта и журнал трофеев','<div class="fieldBook"><div><canvas id="bigMap" width="640" height="640"></canvas><div class="mapKey">■ Стол　 <b>■ Авто　◆ Добыча</b>　● Звери<br>Зелёный квадрат — припасы · Красная точка — заражённый</div><button id="recallVan" class="active">Вернуть машину к столу</button><button id="newHunt">Начать новую охоту</button></div><section>'+list+'</section></div>');
+    showDialog('Карта и журнал трофеев','<div class="fieldBook"><div><canvas id="bigMap" width="640" height="640"></canvas><div class="mapKey">■ Стол　 <b>■ Авто　◆ Добыча</b>　● Звери<br>Фиолетовый ромб — препарат · Зелёный квадрат — припасы · Красная точка — заражённый</div><button id="recallVan" class="active">Вернуть машину к столу</button><button id="newHunt">Начать новую охоту</button></div><section>'+list+'</section></div>');
     drawMap($('#bigMap'),true);
     $('#newHunt').onclick=()=>{
       showDialog('Начать новую охоту?', '<p>Звери вернутся на поле, а счётчик трофеев обнулится. Электрическая цепь сохранится.</p><div class="actions"><button id="keepHunt">Отмена</button><button id="resetHunt" class="primary">Начать</button></div>');
