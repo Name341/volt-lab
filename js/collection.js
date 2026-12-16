@@ -9,6 +9,19 @@ huntingKits.push(
  {name:'Рой',color:0xbce74e,limit:24,delay:.24,reach:21,noise:17,detail:'Каскадная сфера'},
  {name:'Затмение',color:0xff5366,limit:12,delay:.5,reach:48,noise:30,detail:'Дуговой резонатор'}
 );
+function inspectFinish(model,id,progress){
+  const pulse=Math.sin(pi*progress),turn=progress*progress*(3-2*progress);
+  model.rotation.z=.45;
+  model.rotation.x=model.rotation.y=0;
+  if(id===3){
+    model.rotation.z+=2*pi*turn;
+    model.rotation.x=.52*pulse*Math.sin(2*pi*progress)
+  }else if(id===4){
+    model.rotation.y=1.42*pulse;
+    model.rotation.z+=1.25*pulse*Math.cos(pi*progress);
+    model.rotation.x=-.58*pulse
+  }
+}
 function fieldProp(parent,i,nature){
   if(i<2)return huntingProp(parent,i,nature);
   const g=group(parent),dark=material(0x232e36,.32,.49),c=huntingKits[i].color,bright=material(c,.42,.29,{emissive:c,emissiveIntensity:.47});
@@ -30,6 +43,25 @@ function fieldProp(parent,i,nature){
       const m=mesh(grip,new T.ExtrudeGeometry(path,{depth:.012,bevelSize:.008,bevelThickness:.004,bevelSegments:2}),blade,-.006,0,-.159);
       m.rotation.y=half;m.visible=!variants.length;variants.push(m)
     }
+    const butterfly=group(grip),crescent=group(grip);
+    variants.push(butterfly,crescent);
+    butterfly.visible=crescent.visible=false;
+    const wing=new T.Shape();
+    wing.moveTo(0,-.045);wing.lineTo(.32,-.045);wing.lineTo(.48,.015);
+    wing.lineTo(.28,.055);wing.lineTo(.08,.034);wing.lineTo(0,.055);wing.closePath();
+    const arc=new T.Shape();
+    arc.moveTo(0,-.055);arc.quadraticCurveTo(.22,-.08,.32,-.245);
+    arc.bezierCurveTo(.33,-.055,.23,.09,0,.058);arc.closePath();
+    for(const [model,shape] of [[butterfly,wing],[crescent,arc]]){
+      const art=mesh(model,new T.ExtrudeGeometry(shape,{depth:.012,bevelSize:.006,bevelThickness:.004}),blade,-.006,0,-.159);
+      art.rotation.y=half
+    }
+    for(const side of [-1,1]){
+      fBox(butterfly,blade,0,side*.046,0,.074,.035,.31,.012);
+      for(let j=-2;j<=2;j++)fBox(butterfly,dark,0,side*.046,j*.05,.078,.018,.028,.007)
+    }
+    mesh(crescent,new T.TorusGeometry(.065,.017,10,40),blade,0,.014,.206).rotation.y=half;
+    for(let j=-2;j<=2;j++)fBox(crescent,blade,0,0,j*.052,.07,.092,.019,.008).rotation.x=.32;
     g.userData={blade,variants}
   }else if(i>5){
     const shell=material([0xdce9e9,0x423753,0x51632e,0x632231][i-6],.66,.26);
@@ -101,6 +133,7 @@ fieldModules.push(api=>{
       g.rotation.x=guard*.76
     });
     if(ctx.equipped===5){
+      inspectFinish(items3d[5].children[0],s.blade,1-inspect/1.6);
       const lift=Math.sin(swap*pi/.55);
       if(!s.blade)hand.rotation.x+=lift*.9-inspectWave*.45;
       if(s.blade===1)hand.rotation.z+=swap/.55*2*pi+inspectWave*1.8;
@@ -130,7 +163,7 @@ fieldModules.push(api=>{
   const {s,items3d,button,handlers,ctx}=api;
   const skins=['Голубая сталь','Северное сияние','Расплавленная магма','Галактика','Чёрный карбон','Голограмма','Золотой дракон','Кровавая луна','Шахматы','Сакура','Цифровой лес','Коралловый риф','Неоновая сеть','Затмение'];
   const colors=['#8bbee1','#2addbd','#ff7928','#8963eb','#536674','#fe57c2','#ffc544','#ff4256','#e8efff','#ffaccf','#97ce69','#ff7967','#46faff','#ffce68'];
-  const names=['Грань','Волна','Комета'],rarity=['Стандарт','Редкий','Редкий','Эпический','Стандарт','Эпический','Легендарный','Легендарный','Стандарт','Стандарт','Редкий','Редкий','Эпический','Легендарный'];
+  const names=['Грань','Волна','Комета','Бабочка','Керамбит'],rarity=['Стандарт','Редкий','Редкий','Эпический','Стандарт','Эпический','Легендарный','Легендарный','Стандарт','Стандарт','Редкий','Редкий','Эпический','Легендарный'];
   Object.assign(s,{unlocked:[0,8,9],skin:0,blade:0});
   const knife=items3d[5],{blade,variants}=knife.userData;
   let preview,spin=0,roll=0,scene,camera,copy,frame,prize=-1;
@@ -201,7 +234,9 @@ fieldModules.push(api=>{
   }
   api.hooks.push((dt,t)=>paint(t));
   handlers.skin=i=>{if(s.unlocked.includes(i))s.skin=i};
-  handlers.blade=i=>{s.blade=i};
+  let started=-Infinity;
+  handlers.inspect=()=>{started=performance.now();return false};
+  handlers.blade=i=>{s.blade=i;started=performance.now()};
   handlers.buy=()=>{if(s.coins<30)return 'Нужно 30 монет';s.coins-=30;s.cases++};
   handlers.case=()=>{
     if(!s.cases)return;
@@ -223,7 +258,7 @@ fieldModules.push(api=>{
       else ctx.sound.sound('kit')
     },135);return false
   };
-  api.pages[3]=()=>'<div class="wallet">Кейсы　'+s.cases+'　 Монеты　'+s.coins+'</div><div id="preview"></div><div class="cards">'+names.map((n,i)=>button('blade-'+i,(i===s.blade?'✓ ':'')+n)).join('')+'</div><div id="roll"></div><div class="stock" id="unbox">'+button('case','Открыть кейс',!s.cases)+button('buy','Кейс · 30 монет',s.coins<30)+button('slot-5','Взять клинок')+'</div><div class="cards">'+skins.map((n,i)=>'<button data-do="skin-'+i+'" style="border-bottom:4px solid '+tiers[i]+'" '+(s.unlocked.includes(i)?'':'disabled')+'>'+(s.skin===i?'✓ ':'')+n+'<small>'+rarity[i]+'</small></button>').join('')+'</div>';
+  api.pages[3]=()=>'<div class="wallet">Кейсы　'+s.cases+'　 Монеты　'+s.coins+'</div><div id="preview"></div><div class="cards">'+names.map((n,i)=>button('blade-'+i,(i===s.blade?'✓ ':'')+n)).join('')+'</div><div id="roll"></div><div class="stock" id="unbox">'+button('case','Открыть кейс',!s.cases)+button('buy','Кейс · 30 монет',s.coins<30)+(s.blade>=3?button('inspect','Осмотр'):'')+button('slot-5','Взять клинок')+'</div><div class="cards">'+skins.map((n,i)=>'<button data-do="skin-'+i+'" style="border-bottom:4px solid '+tiers[i]+'" '+(s.unlocked.includes(i)?'':'disabled')+'>'+(s.skin===i?'✓ ':'')+n+'<small>'+rarity[i]+'</small></button>').join('')+'</div>';
   api.mounted=id=>{
     if(id!==3&&id!==4)return;
     if(!preview){
@@ -263,11 +298,58 @@ fieldModules.push(api=>{
         }
         vehicle.position.y=-.163;vehicle.rotation.set(.22+T.MathUtils.clamp(roll,-.4,.4),1.04+spin+.14*Math.sin(t*.001),0)
       }else{
-      paint(t/1000);copy.children[0].children.slice(-3).forEach((v,i)=>v.visible=i===s.blade);
+      paint(t/1000);copy.children[0].children.slice(-variants.length).forEach((v,i)=>v.visible=i===s.blade);
+      inspectFinish(copy.children[0],s.blade,Math.max(0,Math.min(1,(t-started)/1600)));
       copy.position.x=-.19;copy.rotation.set(roll,-1.27+.26*Math.sin(t*.001)+spin,.1,'ZYX');
       }
       preview.render(scene,camera);frame=requestAnimationFrame(draw)
     }
     draw(performance.now())
   }
+});
+
+// Camp visitors stay outside the combat and wildlife systems.
+fieldModules.push(({root,bench,player,hooks,dist})=>{
+  const denim=material(0x254368),white=material(0xfff7dc);
+  function visitor(side,tone,hairColor,accent){
+    const skin=material(tone),hair=material(hairColor),top=material(accent);
+    const person=group(root),body=group(person),arm=group(person,.23,1.39,0);
+    fBox(body,skin,0,1.15,0,.32,.49,.21,.08);
+    fBox(body,top,0,1.34,0,.39,.25,.25,.075);
+    fBox(body,white,0,1.235,0,.37,.032,.24,.015);
+    fBox(body,denim,0,.955,0,.41,.19,.26,.06);
+    fBox(body,skin,0,1.49,0,.14,.18,.14,.05);
+    fBox(body,skin,0,1.65,0,.27,.31,.26,.095);
+    fBox(body,hair,0,1.77,-.022,.31,.14,.31,.065);
+    fBox(body,hair,0,1.59,-.116,.31,side>0?.43:.24,.14,.066);
+    if(side<0)fBox(body,hair,0,1.844,-.106,.17,.16,.17,.078);
+    fBox(body,white,0,1.586,.13,.07,.015,.013,.006);
+    fBox(body,skin,-.237,1.132,0,.098,.61,.12,.046).rotation.z=-.09;
+    fBox(arm,skin,0,-.15,0,.1,.33,.12,.048);
+    fBox(arm,skin,0,-.429,.04,.092,.29,.102,.044).rotation.x=-.27;
+    for(const k of [-1,1]){
+      fBox(body,skin,k*.106,.475,0,.152,.87,.17,.068);
+      fBox(body,denim,k*.106,.848,0,.2,.17,.24,.044);
+      fBox(body,white,k*.106,.069,.042,.17,.125,.26,.046);
+      fBox(body,hair,k*.059,1.668,.128,.029,.037,.016,.008);
+      fBox(body,top,k*.147,1.613,0,.031,.062,.032,.014)
+    }
+    fieldBatch(body);fieldBatch(arm);fieldShadow(person,1.15,.78);
+    let wave=0;
+    hooks.push((dt,t)=>{
+      const p=bench.position;
+      person.position.set(p.x+side*.84,0,p.z+1.65);
+      const d=dist(person.position,player);
+      person.visible=d<40;
+      if(!person.visible)return;
+      const phase=t*3+side;
+      wave+=((d<3.6?1:0)-wave)*(1-Math.exp(-5*dt));
+      person.rotation.y=d<5?Math.atan2(player.x-person.position.x,player.z-person.position.z):-side*.84;
+      arm.rotation.z=.14+wave*(2.25+.3*Math.sin(phase*2));
+      arm.rotation.x=-.1-.25*wave;
+      body.rotation.z=.014*Math.sin(phase)
+    })
+  }
+  visitor(-1,0x985938,0x301c1b,0x19bbb7);
+  visitor(1,0xe5a77e,0x94442b,0xff674f)
 });
