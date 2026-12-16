@@ -7,7 +7,7 @@ function expedition(ctx){
   const el=$('#walkUI'),pages={},hooks=[],handlers={},items=[],keys={},maps=[],actions=[];
   const pane=document.createElement('div');pane.id='trail';el.append(pane);
   pane.innerHTML='<button id="bag">Рюкзак <kbd>Tab</kbd></button><div id="vitals"></div><button id="useNear" hidden></button><div id="touchTools"><button id="leap">Прыжок</button><button id="inspectGear" hidden>Осмотр</button></div><div id="effects"></div>';
-  const labels=['Рюкзак','База','Снаряжение','Коллекция','Гараж','Электрика'];
+  const labels=['Рюкзак','База','Снаряжение','Коллекция','Гараж','Электрика','Радиостанции'];
   let page=0,stamp=0,near=null,jump=0,vy=0,dead=false;
   const button=(id,label,disabled=false)=>'<button data-do="'+id+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
   function open(id=0){
@@ -140,3 +140,42 @@ function expedition(ctx){
   for(const install of fieldModules)install(api);
   return api
 }
+
+fieldModules.push(api=>{
+  const {pages,handlers,button}=api;
+  const stream='https://chanson.hostingradio.ru:8041/chanson128.mp3';
+  let radio=null,status='Прямой эфир · 128 кбит/с';
+  function update(message){
+    status=message;
+    const label=$('#radioStatus');
+    if(label){
+      label.textContent=status;
+      $('.pack [data-do="radio"]').textContent=radio?'Выключить':'Слушать'
+    }
+  }
+  function stop(message='Эфир выключен'){
+    const current=radio;
+    radio=null;
+    if(current){
+      current.pause();
+      current.removeAttribute('src');
+      current.load()
+    }
+    update(message)
+  }
+  pages[6]=()=>'<div class="stock"><strong>Радио Шансон</strong>'+button('radio',radio?'Выключить':'Слушать')+'</div><p id="radioStatus" role="status">'+status+'</p><p>Эфир продолжится после закрытия рюкзака.</p><a href="https://radioshanson.ru/" target="_blank" rel="noopener noreferrer">Сайт станции</a>';
+  handlers.radio=()=>{
+    if(radio){stop();return false}
+    const audio=radio=new Audio();
+    update('Подключение…');
+    const fail=()=>{if(radio===audio)stop('Эфир недоступен. Попробуйте ещё раз или откройте сайт станции.')};
+    audio.onerror=fail;
+    audio.onplaying=()=>{if(radio===audio)update('В эфире · Радио Шансон')};
+    audio.onwaiting=()=>{if(radio===audio)update('Загрузка эфира…')};
+    audio.onended=fail;
+    audio.src=stream;
+    audio.play().catch(fail);
+    return false
+  };
+  api.hide=()=>{if(radio)stop()}
+});
