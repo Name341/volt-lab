@@ -275,7 +275,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     const cfg=ex.s,road=valley.surface(car.x,car.z),grip=(road===1?1.18:road===2?.82:.66)*(valley.rainy?.72:1)*(cfg.wheel===2&&!road?1.23:cfg.wheel===0&&road===1?1.12:1);
     const go=+movement.has('w')-movement.has('s'),steer=+movement.has('a')-movement.has('d');
     const brake=movement.has('space')||go*speed<0;
-    const power=(.76+.12*cfg.motor)*[1,1.08,1.23,1,.84,.9][cfg.auto]*(cfg.cage?.91:1)*(1-cfg.damage*.006)*(ex.boost||1);
+    const power=(.76+.12*cfg.motor)*[1,1.08,1.23,1,.84,.9,.72][cfg.auto]*(cfg.cage?.91:1)*(1-cfg.damage*.006)*(ex.boost||1);
     const goal=!cfg.fuel||ex.seat||movement.has('space')?0:go>0?14.1*power:go<0?-5.25:0;
     ex.slide=movement.has('space')&&Math.abs(speed)>3&&Math.abs(steer)>.01;
     const accel=ex.seat?100:brake?ex.slide?3.7:13.5:go?5.1*power*grip:3.85;
@@ -442,7 +442,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     updateHud()
   }
   function tap(x,y){
-    if(driving){ex.pulse();return}
+    if(driving){if(ex.seat)ex.pulse();else if(ex.s.auto===3||ex.s.auto===6||ex.s.roof)ex.keys.KeyT();return}
     const X=x/canvas.clientWidth*2-1,Y=1-y/canvas.clientHeight*2;
     const dir=sight(X,Y),from=vec(player.x,1.542,player.z);
     const touch=(p,y,r)=>{
@@ -520,7 +520,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   }
   function key(e){
     if(e.code==='ShiftLeft'||e.code==='ShiftRight'){movement.add('shift');return}
-    if(e.code==='Space'&&driving){movement.add('space');return}
+    if(e.code==='Space'&&driving){if(ex.seat)ex.pulse();else movement.add('space');return}
     if(e.repeat)return;
     if(ex.keys[e.code]){ex.keys[e.code]();return}
     const actions={KeyE:()=>ex.use()||kitMenu(),KeyR:takeTrophy,KeyF:board,KeyC:switchCam,KeyH:horn,KeyQ:stow,KeyM:journal,Space:ex.leap};

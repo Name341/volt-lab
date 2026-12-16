@@ -8,7 +8,7 @@ function sampleSuspension(w,target,dt,stiffness){
   }
   return w.y
 }
-const vehicles=['УАЗ','Кросс','Седан','Пикап','Грузовик','Бастион'];
+const vehicles=['УАЗ','Кросс','Седан','Пикап','Грузовик','Бастион','Танк «Вольт»'];
 fieldModules.push(api=>{
   const {s,ctx,van,root,car,valley,button,keys,say,handlers}=api;
   Object.assign(s,{auto:0,paint:0,wheel:1,lift:1,spring:2,motor:2,balance:2,cage:false,spikes:false,sticker:false,camo:false,roof:false});
@@ -36,6 +36,25 @@ fieldModules.push(api=>{
     if(i===5)for(let j=0;j<8;j++)b(dark,-.85+.24*j,1.48,1.52,.055,.83,.08);
     fieldBatch(g);variants.push(g);g.visible=false
   }
+  const tank=group(van.root),rollers=[];
+  variants.push(tank);
+  fBox(tank,van.enamel,0,.91,0,2.18,.88,4.24,.21);
+  fBox(tank,van.enamel,0,1.43,-.14,1.86,.42,2.86,.16);
+  fBox(tank,windowMat,0,1.43,1.29,1.32,.19,.09,.04);
+  for(const k of [-1,1]){
+    fBox(tank,dark,k*1.04,.5,0,.54,.93,4.55,.23);
+    fBox(tank,van.enamel,k*1.04,1,0,.59,.16,4.28,.06);
+    fBox(tank,van.lamp,k*.78,1.11,2.1,.42,.13,.09,.03);
+    for(let j=0;j<16;j++)fBox(tank,dark,k*1.04,.09,j*.26-1.95,.58,.13,.18,.025);
+    for(let j=-2;j<=2;j++)cyl(tank,van.enamel,k*1.31,.49,j*.82,.36,.065,half,.36,20)
+  }
+  fieldBatch(tank);
+  for(const k of [-1,1])for(let j=-2;j<=2;j++){
+    const wheel=group(tank,k*1.35,.49,j*.82);
+    fBox(wheel,golden,0,0,0,.038,.12,.48,.025);rollers.push(wheel)
+  }
+  const builtIn=()=>s.auto===3||s.auto===6;
+  const hasTower=()=>builtIn()||s.roof;
   const camo=group(van.root);
   const patches=[dark,material(0x887853),material(0x4c6038)];
   const rng=fieldSeed(335);
@@ -69,22 +88,52 @@ fieldModules.push(api=>{
   const dummy=new T.Object3D(),particles=[];let tailIndex=0,stamp=0,delay=0;
   const paints=[0x637b5d,0x354f73,0xad462c,0xead8aa,0x32353a,0xd39829];
   const controls=[['auto','Автомобиль',vehicles],['paint','Покраска',['Хаки','Индиго','Кирпич','Слоновая кость','Графит','Охра']],['wheel','Колёса',['Шоссе','Универсальные','Грязевые']],['lift','Клиренс',['Низкий','Штатный','Высокий']],['spring','Подвеска',['Мягкая','Комфорт','Спорт','Жёсткая']],['motor','Мощность',['Эко','Тяга','Стандарт','Спорт']],['balance','Баланс',['Передний','Смещён вперёд','Центр','Смещён назад']],['cage','Броня и решётка'],['spikes','Шипы'],['sticker','Гоночные полосы'],['camo','Камуфляж'],['roof','Импульсная башня']];
-  api.pages[4]=()=>'<div class="wallet">Топливо '+Math.round(s.fuel)+'%　Износ '+Math.round(s.damage)+'%　Детали '+s.scrap+'</div><div id="preview"></div><div class="stock">'+button('repair','Ремонт · 2 детали',s.scrap<2||!s.damage)+button('fill','Заправить · 5 монет',s.coins<5||s.fuel>=100)+'</div><div class="tune">'+controls.map(([k,n,options])=>'<label>'+n+(options?'<select data-tune="'+k+'">'+options.map((v,i)=>'<option value="'+i+'" '+(s[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select>':'<input type="checkbox" data-tune="'+k+'" '+(s[k]?'checked':'')+'>')+'</label>').join('')+'</div><p>Настройки применяются сразу. Удерживайте пробел в повороте для заноса. Клавиша T переключает место водителя и башню, когда она установлена. В режиме башни машина останавливается.</p>';
+  api.pages[4]=()=>'<div class="wallet">Топливо '+Math.round(s.fuel)+'%　Износ '+Math.round(s.damage)+'%　Детали '+s.scrap+'</div><div id="preview"></div><div class="stock">'+button('repair','Ремонт · 2 детали',s.scrap<2||!s.damage)+button('fill','Заправить · 5 монет',s.coins<5||s.fuel>=100)+'</div><div class="tune">'+controls.map(([k,n,options])=>'<label>'+n+(options?'<select data-tune="'+k+'">'+options.map((v,i)=>'<option value="'+i+'" '+(s[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select>':'<input type="checkbox" data-tune="'+k+'" '+(k==='roof'&&builtIn()?'checked disabled':s[k]?'checked':'')+'>')+'</label>').join('')+'</div><p>Настройки применяются сразу. Удерживайте пробел в повороте для заноса. У пикапа и танка башня встроена. T — сменить место. ЛКМ, пробел или «Огонь» — импульс. В режиме башни машина останавливается.</p>';
   const before=api.mounted;api.mounted=id=>{
     before(id);
     if(id===4)all('[data-tune]').forEach(o=>o.onchange=()=>{
       s[o.dataset.tune]=o.type==='checkbox'?o.checked:+o.value;
-      if(!s.roof)api.seat=false
+      if(o.dataset.tune==='auto'){
+        const option=$('[data-tune="roof"]');
+        option.disabled=builtIn();option.checked=hasTower();
+        api.seat=false
+      }
+      if(!hasTower())api.seat=false
     })
   };
   handlers.repair=()=>{s.scrap-=2;s.damage=0};handlers.fill=()=>{s.coins-=5;s.fuel=100};
-  $('#touchTools').insertAdjacentHTML('beforeend','<button id="roofBtn" hidden>Башня</button><button id="pulseBtn" hidden>Импульс</button>');
-  $('#roofBtn').onclick=keys.KeyT=()=>{if(s.roof&&ctx.driving){api.seat=!api.seat;say(api.seat?'Башня · T к водителю':'Водитель')}};
+  $('#touchTools').insertAdjacentHTML('beforeend','<button id="roofBtn" hidden>Башня</button><button id="pulseBtn" hidden>Огонь</button>');
+  $('#roofBtn').onclick=keys.KeyT=()=>{if(hasTower()&&ctx.driving){api.seat=!api.seat;say(api.seat?'Башня · ЛКМ или пробел — огонь':'Водитель')}};
+  const flash=new T.MeshBasicMaterial({color:0x57faff,transparent:true,depthWrite:false});
+  const ray=mesh(root,new T.CylinderGeometry(.055,.025,1,10),flash,0,0,0);
+  const spark=mesh(root,new T.IcosahedronGeometry(1,1),flash,0,0,0);
+  for(const o of [ray,spark])o.visible=o.castShadow=o.receiveShadow=false;
+  let life=0;
   $('#pulseBtn').onclick=api.pulse=()=>{
-    if(!api.seat||delay>0)return;
-    const a=api.foes.pick(ctx.sight(0,0),38,car);
-    if(a)api.foes.strike(a,2);
-    ctx.sound.sound(1);api.foes.noise(car.x,car.z,60);delay=.32
+    if(!ctx.driving||!hasTower()||!api.seat||delay>0)return;
+    const dir=ctx.sight(0,0).clone(),origin=root.worldToLocal(ctx.camera.position.clone());
+    const heavy=s.auto===6;
+    let range=heavy?54:38;
+    for(let d=.25;d<range;d+=.25){
+      const x=origin.x+d*dir.x,z=origin.z+d*dir.z;
+      if(origin.y+d*dir.y<=0||valley.blocked(x,z,.03)||api.wall(x,z,.03)){range=d;break}
+    }
+    const a=api.foes.pick(dir,range,origin);
+    if(a){
+      range=origin.distanceTo(vec(a.x,1.19*a.scale,a.z));
+      api.foes.strike(a,heavy?4:2)
+    }
+    flash.color.setHex(a?0xffcd48:heavy?0xc68bff:0x57faff);
+    flash.opacity=1;life=.2;
+    spark.position.copy(origin).addScaledVector(dir,range);
+    spark.scale.setScalar(.16);
+    const start=origin.clone().addScaledVector(dir,.6);start.y-=.32;
+    ray.position.lerpVectors(start,spark.position,.5);
+    const delta=vec().subVectors(spark.position,start);
+    ray.scale.set(heavy?2:1,delta.length(),heavy?2:1);
+    ray.quaternion.setFromUnitVectors(vec(0,1,0),delta.normalize());
+    ray.visible=spark.visible=true;
+    ctx.sound.sound(1);api.foes.noise(car.x,car.z,60);delay=heavy?.64:.32
   };
   const springs=van.wheels.map(({hub,fork})=>{
     const sign=Math.sign(fork.position.x),sport=group(hub),mud=group(hub);
@@ -122,12 +171,15 @@ fieldModules.push(api=>{
     camo.visible=!inside&&s.camo;camo.position.y=dy;camo.scale.x=s.auto===4?1.105:1;
     rack.visible=!inside;guard.visible=s.cage||s.auto===5;mark.visible=s.sticker;teeth.visible=s.spikes;
     broken.visible=s.damage>19;broken.scale.z=1+s.damage*.011;
-    guard.rotation.z=s.damage*.001;guard.position.y=-s.damage*.001;turret.visible=s.roof;
-    rack.position.y=dy;turret.position.y=[2.45,1.94,1.45,1.94,2.48,1.94][s.auto];turret.position.z=s.auto===3?.8:0;
+    guard.rotation.z=s.damage*.001;guard.position.y=-s.damage*.001;turret.visible=hasTower();
+    turret.scale.setScalar(s.auto===6?1.52:1);
+    if(!api.seat)turret.rotation.y=0;
+    if(s.auto===6)for(const wheel of rollers)wheel.rotation.x+=dt*ctx.speed/.36;
+    rack.position.y=dy;turret.position.y=[2.45,1.94,1.45,1.94,2.48,1.94,1.62][s.auto];turret.position.z=s.auto===3?.8:0;
     for(const [i,w] of van.wheels.entries()){
       const sc=1+(s.wheel-1)*.115;
       w.fork.scale.setScalar(sc);w.fork.position.y=.383*sc+springs[i].y;
-      w.fork.visible=!inside
+      w.fork.visible=!inside&&s.auto!==6
     }
     api.electrical?.()
   };
@@ -135,7 +187,10 @@ fieldModules.push(api=>{
   api.hooks.push((dt,t,p)=>{
     if(!ctx.driving)api.seat=false;
     if(ctx.driving&&s.fuel<100&&Math.hypot(car.x-37,car.z-26)<6&&Math.abs(ctx.speed)<.5)s.fuel=Math.min(100,s.fuel+dt*9);
-    $('#roofBtn').hidden=!(s.roof&&ctx.driving);$('#pulseBtn').hidden=!api.seat;
+    $('#roofBtn').hidden=!(hasTower()&&ctx.driving);$('#pulseBtn').hidden=!api.seat;
+    $('#roofBtn').textContent=api.seat?'К водителю':'Башня';
+    life=Math.max(0,life-dt);ray.visible=spark.visible=life>0&&api.seat;
+    flash.opacity=life*5;spark.scale.setScalar(.16+(.2-life)*2.1);
     delay-=dt;glow.emissiveIntensity=delay>.22?6:.66;
     const v=Math.abs(ctx.speed),a=ctx.heading;
     if(ctx.driving){

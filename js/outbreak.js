@@ -51,7 +51,7 @@ fieldModules.push(api=>{
     let best=null;
     for(const a of horde){
       if(!active||a.hp<=0)continue;
-      const v=vec(a.x-from.x,1.19*a.scale-(ctx.driving?2.9:1.54+api.jump),a.z-from.z),d=v.dot(dir);
+      const v=vec(a.x-from.x,1.19*a.scale-(ctx.driving?from.y:1.54+api.jump),a.z-from.z),d=v.dot(dir);
       if(d<0||d>range||v.addScaledVector(dir,-d).length()>.78*a.scale+d*.015)continue;
       const clear=valley.clear(from,a,api.wall);
       if(clear){best=a;range=d}
