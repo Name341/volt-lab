@@ -123,6 +123,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     vanObstacles=[-1.11,0,1.11].map(d=>({x:car.x+Math.sin(heading)*d,z:car.z+Math.cos(heading)*d,r:1.13}))
   }
   function setCamp(){
+    ex.resetBoards();
     const [w,d]=nature.bounds.map(x=>x/10);
     labR=Math.hypot(w,d);
     bench.position.set(w+1.275,0,Math.max(0,d-.61));
@@ -163,7 +164,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
         camera.rotation.set(-.301-pitch*.28,theta+pi,0,'YXZ')
       }
     }else{
-      eye.set(player.x*10,7.77+ex.jump*10+Math.sin(stepTime)*.19*Math.min(1,player.speed),player.z*10);
+      eye.set(player.x*10,7.77+ex.jump*10+(ex.ride?1.8:Math.sin(stepTime)*.19*Math.min(1,player.speed)),player.z*10);
       camera.rotation.set(tilt,angle,ex.lean||0,'YXZ')
     }
     camera.fov=fov;camera.aspect=aspect;camera.clearViewOffset();camera.position.copy(eye);
@@ -254,7 +255,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     const ax=+movement.has('d')-movement.has('a'),az=+movement.has('s')-movement.has('w');
     angle+=(+movement.has('left')-movement.has('right'))*dt*1.81;
     tilt=clamp(tilt+(+movement.has('up')-movement.has('down'))*dt*1.39,-1.47,1.36);
-    player.speed=ax||az?movement.has('shift')&&!ex.exhausted&&ex.s.energy>1?5.3:2.55:0;
+    player.speed=ax||az?ex.ride?ex.ride.speed:movement.has('shift')&&!ex.exhausted&&ex.s.energy>1?5.3:2.55:0;
     const step=dt*player.speed/Math.max(1,Math.hypot(ax,az));
     const dx=(ax*Math.cos(angle)+az*Math.sin(angle))*step,dz=(-ax*Math.sin(angle)+az*Math.cos(angle))*step;
     const [w,d]=nature.bounds.map(v=>v*.1);
@@ -375,6 +376,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       angle=heading+pi;tilt=-.115;
       driving=false;speed=turn=0;sound.rev(0,false,time)
     }else{
+      if(ex.ride)ex.ride.use();
       driving=true;cab=false;pan=pitch=0;
       sound.sound('start');wild.sound(car.x,car.z,'engine',16);call=.55;
       speed=turn=0;set('#speedDial','0 км/ч')
@@ -430,8 +432,8 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     const kit=huntingKits[equipped],a=aim(x,y,.009);
     sound.sound(equipped);
     ammo[equipped]--;cool=kit.delay;flash=1;
-    const enemy=ex.foes.pick(sight(x,y),a?distance(player,a):kit.reach);
-    if(enemy)ex.foes.strike(enemy,2);
+    const enemy=ex.pickTarget(sight(x,y),a?Math.min(distance(player,a),kit.reach):kit.reach);
+    if(enemy)ex.hitTarget(enemy,2);
     ex.foes.noise(player.x,player.z,kit.noise);
     const dropped=!enemy&&wild.down(a);
     wild.sound(player.x,player.z,'shot',kit.noise);

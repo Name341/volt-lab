@@ -115,8 +115,8 @@ fieldModules.push(api=>{
   api.swing=(x,y)=>{
     if(swing>0||s.energy<11)return;
     side=-side;swing=.42;s.energy-=11;ctx.sound.sound('kit');
-    const foe=api.foes.pick(ctx.sight(x,y),2.7),dmg=ctx.equipped===4?1:2;
-    if(foe){api.foes.strike(foe,dmg);return}
+    const foe=api.pickTarget(ctx.sight(x,y),2.7),dmg=ctx.equipped===4?1:2;
+    if(foe){api.hitTarget(foe,dmg);return}
     const a=ctx.aim(x,y,.055);
     if(!a||dist(player,a)>2.7)return;
     const n=(combos.get(a)||0)+dmg;
@@ -308,8 +308,66 @@ fieldModules.push(api=>{
   }
 });
 
-// Camp visitors stay outside the combat and wildlife systems.
-fieldModules.push(({root,bench,player,hooks,dist})=>{
+fieldModules.push(api=>{
+  const {root,bench,player,hooks,dist,actions,ctx,s,say}=api;
+  const visitors=[],boards=[];
+  api.pickTarget=(dir,range)=>{
+    let best=api.foes.pick(dir,range);
+    if(best)range=Math.min(range,dist(player,best));
+    for(const npc of visitors){
+      if(!npc.hp||!npc.g.visible)continue;
+      const dx=npc.x-player.x,dz=npc.z-player.z;
+      const along=(dx*dir.x+dz*dir.z)/Math.max(.001,dir.x**2+dir.z**2);
+      const height=1.54+api.jump+(api.ride ? .18 : 0)+along*dir.y;
+      if(along<=0||along>range||height<0||height>1.91)continue;
+      if(Math.hypot(dx-along*dir.x,dz-along*dir.z)>.33||!ctx.valley.clear(player,npc,api.wall))continue;
+      best=npc;range=along
+    }
+    return best
+  };
+  api.hitTarget=(target,amount)=>{
+    if(!visitors.includes(target))return api.foes.strike(target,amount);
+    target.hp=Math.max(0,target.hp-amount*20);
+    target.recoil=.32;
+    if(!target.hp)target.rest=30;
+    say(target.name+' · '+target.hp+'/100 · '+(target.hp?'Осторожнее!':'Нужна аптечка'))
+  };
+  function board(side,name,color,speed){
+    const g=group(root),shell=material(color,.4,.27),tire=material(0x15202b),wheels=[];
+    const led=material(color,0,.2,{emissive:color,emissiveIntensity:2});
+    fBox(g,shell,0,.119,0,.75,.098,.26,.045);
+    for(const k of [-1,1]){
+      fBox(g,tire,k*.197,.174,0,.235,.032,.22,.014);
+      fBox(g,led,k*.197,.125,.129,.19,.031,.016,.006);
+      const wheel=group(g,k*.382,.154,0);
+      mesh(wheel,new T.CylinderGeometry(.153,.153,.104,24),tire,0,0,0).rotation.z=half;
+      mesh(wheel,new T.TorusGeometry(.098,.014,8,24),led,k*.055,0,0).rotation.y=half;
+      fBox(wheel,shell,k*.055,0,0,.023,.16,.036,.01);
+      wheels.push(wheel)
+    }
+    fieldShadow(g,1.3,.58);
+    const ride={g,speed,get x(){return g.position.x},get z(){return g.position.z},
+      get label(){return api.ride===ride?'Сойти · '+name:'Гироскутер «'+name+'»'},
+      use(){
+        if(api.ride===ride){g.position.set(player.x,0,player.z);api.ride=null;say('Гироскутер припаркован');return}
+        api.ride=ride;say(name+' · '+speed+' м/с · E — сойти')
+      }};
+    boards.push(ride);actions.push(ride);
+    hooks.push((dt,t)=>{
+      if(ride.park){
+        g.position.set(bench.position.x+side*.82,0,bench.position.z+3.45);
+        g.rotation.y=0;ride.park=false
+      }
+      if(api.ride!==ride)return;
+      g.position.set(player.x,api.jump,player.z);
+      g.rotation.y=ctx.angle;
+      for(const wheel of wheels)wheel.rotation.x-=dt*player.speed/.153
+    })
+  }
+  board(-1,'Мята',0x1de4bb,7);
+  board(1,'Искра',0xff7041,9);
+  api.resetBoards=()=>{api.ride=null;for(const b of boards)b.park=true};
+  api.resetBoards();
   const denim=material(0x254368),white=material(0xfff7dc);
   function visitor(side,tone,hairColor,accent){
     const skin=material(tone),hair=material(hairColor),top=material(accent);
@@ -335,15 +393,33 @@ fieldModules.push(({root,bench,player,hooks,dist})=>{
       fBox(body,top,k*.147,1.613,0,.031,.062,.032,.014)
     }
     fieldBatch(body);fieldBatch(arm);fieldShadow(person,1.15,.78);
-    let wave=0;
+    const name=side<0?'Лера':'Майя';
+    const lines=side<0?['Мята едет плавнее. Попробуешь?','Ищи гироскутеры с подсветкой рядом со столом!']:
+      ['Искра быстрее Мяты на два метра в секунду.','Чтобы сойти, нажми кнопку действия ещё раз.'];
+    let wave=0,line=0;
+    const npc={name,g:person,hp:100,rest:0,recoil:0,
+      get x(){return person.position.x},get z(){return person.position.z},
+      get label(){return (npc.hp<100?'Помочь · 1 аптечка · ':'Говорить · ')+name+' · '+npc.hp+'/100'},
+      use(){
+        if(npc.hp<100){
+          if(!s.med){say('Нужна аптечка');return}
+          s.med--;npc.hp=100;npc.rest=npc.recoil=0;say(name+' · Спасибо за помощь!');return
+        }
+        say(name+' · '+lines[line++%lines.length],3)
+      }};
+    visitors.push(npc);actions.push(npc);
     hooks.push((dt,t)=>{
       const p=bench.position;
       person.position.set(p.x+side*.84,0,p.z+1.65);
       const d=dist(person.position,player);
       person.visible=d<40;
+      if(npc.rest>0&&(npc.rest=Math.max(0,npc.rest-dt))===0)npc.hp=100;
+      npc.recoil=Math.max(0,npc.recoil-dt);
       if(!person.visible)return;
+      person.scale.y=npc.hp?1:.52;
+      person.rotation.x=-.26*Math.sin(pi*npc.recoil/.32);
       const phase=t*3+side;
-      wave+=((d<3.6?1:0)-wave)*(1-Math.exp(-5*dt));
+      wave+=((npc.hp===100&&d<3.6?1:0)-wave)*(1-Math.exp(-5*dt));
       person.rotation.y=d<5?Math.atan2(player.x-person.position.x,player.z-person.position.z):-side*.84;
       arm.rotation.z=.14+wave*(2.25+.3*Math.sin(phase*2));
       arm.rotation.x=-.1-.25*wave;

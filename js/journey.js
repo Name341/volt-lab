@@ -90,6 +90,7 @@ function expedition(ctx){
   pages[1]=()=>'<h3>База · '+s.scrap+' деталей</h3><p>Выберите постройку. Она появится в трёх метрах перед вами в пределах лагеря.</p><div class="cards">'+construction.map((n,i)=>button('build-'+i,n+' · '+costs[i])).join('')+'</div><p>Верстак позволяет восстановить запасы у базы. Навес ускоряет восстановление сил поблизости.</p>'+s.base.map((o,i)=>'<div class="stock">'+construction[o.id]+' · '+Math.ceil(dist(o,player))+' м'+button('removeBase-'+i,'Разобрать',dist(o,player)>5)+'</div>').join('');
   function use(){
     if(!near||ctx.driving||dist(near,player)>2.7)return false;
+    if(near.use){near.use();near=null;return true}
     if(near.id===2){if(s.coins<5)say('Нужно 5 монет');else{s.coins-=5;s.scrap+=2;say('Верстак · +2 детали за 5 монет')}return true}
     s.found.push(near.i);near.g.visible=false;s.scrap+=4;s.coins+=10;s.meal++;s.med+=near.i%2;
     say('Найдено · 4 детали, паёк и 10 монет');near=null;
@@ -105,10 +106,10 @@ function expedition(ctx){
       if(s.energy<=1)api.exhausted=true;
       if(s.energy>19)api.exhausted=false;
       vy-=dt*12;jump=Math.max(0,jump+vy*dt);if(!jump)vy=0;
-      s.energy=T.MathUtils.clamp(s.energy+dt*(player.speed>3?-14:s.base.some(o=>o.id===1&&dist(o,p)<4)?24:10),0,100)
+      s.energy=T.MathUtils.clamp(s.energy+dt*(!api.ride&&player.speed>3?-14:s.base.some(o=>o.id===1&&dist(o,p)<4)?24:10),0,100)
     }
     if(fieldPrefs.outbreak){
-      s.food=Math.max(0,s.food-dt*(player.speed>3?.19:.075));
+      s.food=Math.max(0,s.food-dt*(!api.ride&&player.speed>3?.19:.075));
       if(!s.food||s.virus>=100)s.hp=Math.max(0,s.hp-dt*3)
     }
     for(const f of hooks)f(dt,t,p);
@@ -126,9 +127,9 @@ function expedition(ctx){
     }
     if(t<stamp)return;stamp=t+.14;
     for(const o of items)o.g.visible=!s.found.includes(o.i)&&dist(o,p)<[50,72,100,150][fieldPrefs.quality];
-    near=ctx.driving?null:items.find(o=>o.g.visible&&dist(player,o)<2.55)||s.base.find(o=>o.id===2&&dist(player,o)<2.7);
+    near=ctx.driving?null:api.ride||actions.filter(a=>a.g.visible&&dist(player,a)<1.65).sort((a,b)=>dist(player,a)-dist(player,b))[0]||items.find(o=>o.g.visible&&dist(player,o)<2.55)||s.base.find(o=>o.id===2&&dist(player,o)<2.7);
     $('#useNear').hidden=!near;
-    if(near)$('#useNear').textContent=near.id===2?'E · Верстак −5 монет':'E · Взять припасы';
+    if(near)$('#useNear').textContent=near.use?'E · '+near.label:near.id===2?'E · Верстак −5 монет':'E · Взять припасы';
     $('#vitals').innerHTML=(fieldPrefs.outbreak?['hp','energy','food','virus']:['energy']).map(k=>'<div class="'+k+'"><span>'+({hp:'Жизнь',energy:'Силы',food:'Еда',virus:'Вирус'})[k]+'</span><meter min="0" max="100" value="'+s[k]+'"></meter></div>').join('');
     $('#leap').hidden=ctx.driving;
     $('#inspectGear').hidden=ctx.driving||ctx.equipped<0;
