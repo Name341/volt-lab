@@ -7,7 +7,7 @@ function expedition(ctx){
   const el=$('#walkUI'),pages={},hooks=[],handlers={},items=[],keys={},maps=[],actions=[];
   const pane=document.createElement('div');pane.id='trail';el.append(pane);
   pane.innerHTML='<button id="bag">Рюкзак <kbd>Tab</kbd></button><div id="vitals"></div><button id="useNear" hidden></button><div id="touchTools"><button id="leap">Прыжок</button><button id="inspectGear" hidden>Осмотр</button></div><div id="effects"></div>';
-  const labels=['Рюкзак','База','Снаряжение','Коллекция','Гараж','Электрика','Радиостанции'];
+  const labels=['Рюкзак','База','Снаряжение','Коллекция','Гараж','Электрика','Радиостанции','Эффекты'];
   let page=0,stamp=0,near=null,jump=0,vy=0,dead=false;
   const button=(id,label,disabled=false)=>'<button data-do="'+id+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
   function open(id=0){
@@ -31,7 +31,7 @@ function expedition(ctx){
     s.quests.push(tag);s.cases++;s.coins+=20;say(tag+' · +1 кейс и 20 монет')
   }
   function hurt(n){s.hp=Math.max(0,s.hp-n);$('#effects').classList.add('hit');setTimeout(()=>$('#effects').classList.remove('hit'),230)}
-  function leap(){if(!ctx.driving&&jump===0&&s.energy>=9){s.energy-=9;vy=4.8}}
+  function leap(){if(!ctx.driving&&jump===0&&s.energy>=9){s.energy-=9;vy=api.funMode===0?8.5:4.8}}
   const api={...ctx,s,dist,ctx,pages,handlers,hooks,items,maps,keys,button,open,quest,hurt,actions,leap,
     get jump(){return jump},get near(){return near},get body(){return ctx.driving?car:player}};
   const goods=[['med','Аптечка','hp',40],['meal','Паёк','food',35],['cure','Антидот','virus',-65]];
