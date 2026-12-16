@@ -93,14 +93,23 @@ function makeValley(root,scene,nature){
   house(-64,-36,0);house(-38,-36,0);house(-41,-52,0);house(-55,-52,0);
   for(const [x,z,k] of [[-113,36,0],[-100,36,0],[-111,22,0],[-104,-15,2],[64,119,1],[49,121,2],[74,68,0],[90,69,0],[110,-60,3],[67,-33,3]])house(x,z,k);
   function wet(x,z){return Math.abs(z-92)<5.6&&Math.abs(x-25)>3.3||lakes.some(([cx,cz,w,h])=>((x-cx)*2/w)**2+((z-cz)*2/h)**2<1)}
-  function blocked(x,z,r){
+  function touchesTree(x,z,sn,cs,width,length){
+    return trees.some(tree=>{
+      const dx=tree.x-x,dz=tree.z-z;
+      if(Math.abs(dx)>5||Math.abs(dz)>5)return false;
+      const side=Math.max(0,Math.abs(dx*cs-dz*sn)-width);
+      const end=Math.max(0,Math.abs(dx*sn+dz*cs)-length);
+      return side*side+end*end<.21*.21
+    })
+  }
+  function blocked(x,z,r,skipTrees=false){
     return wet(x,z)||buildings.some(o=>{
       const dx=Math.abs(o.x-x),dz=z-o.z;
       if(dx>=o.w/2+r||Math.abs(dz)>=3+r)return false;
       if(r>=1||dx>o.w/2-.2-r||dz< -2.8+r)return true;
       return dz>2.8-r&&dx>opening(o.type)-r
     })||
-      trees.some(o=>(o.x-x)**2+(o.z-z)**2<(.21+r)**2)
+      !skipTrees&&trees.some(o=>(o.x-x)**2+(o.z-z)**2<(.21+r)**2)
   }
   for(let i=0;i<620;i++){
     const a=rand()*2*pi,d=26+rand()*141;
@@ -134,8 +143,10 @@ function makeValley(root,scene,nature){
     const obj=new T.InstancedMesh(geom,mat,trees.length);
     trees.forEach(({x,z,h},i)=>{
       const r=h*.56;
-      dummy.position.set(x,layer<0?h*.26:h*.54,z);
-      dummy.scale.set(layer<0?.17:r,layer<0?h*.52:h*.96,layer<0?.17:r);
+      // Keep the low edge of foliage above passing vehicles.
+      const bottom=Math.min(2.85,h*.58);
+      dummy.position.set(x,layer<0?(bottom+h*.34)/2:(bottom+h)/2,z);
+      dummy.scale.set(layer<0?.17:r,layer<0?bottom+h*.34:h-bottom,layer<0?.17:r);
       dummy.rotation.y=x*3+layer*pi/3;dummy.updateMatrix();obj.setMatrixAt(i,dummy.matrix);
       if(layer>=0)obj.setColorAt(i,new T.Color().setHSL(.28+rand()*.09,.24,.49+rand()*.33))
     });district.add(obj);obj.frustumCulled=false;
@@ -216,5 +227,5 @@ function makeValley(root,scene,nature){
     if(big)for(const [x,z,n] of fieldPlaces){c.fillStyle='#d5fff3';c.font='bold 17px Arial';c.textAlign='center';c.fillText(n,sx(x),sz(z)-17)}
   }
   function surface(x,z){return Math.abs(x-25)<3.5||Math.abs(z+43)<3.5?1:Math.abs(Math.hypot(x,z-33)-36)<2?2:0}
-  return {update,blocked,clear(a,b,wall){const n=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)*4);for(let i=1;i<n;i++){const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n;if(blocked(x,z,.02)||wall?.(x,z,.02))return false}return true},buildings,obstacles,map,surface,wet,leave(){nature.atmosphere.value=0;scene.fog=null;nature.timeOfDay(hourSetting)},get dark(){return dark},get rainy(){return rain.visible}}
+  return {update,blocked,touchesTree,clear(a,b,wall){const n=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)*4);for(let i=1;i<n;i++){const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n;if(blocked(x,z,.02)||wall?.(x,z,.02))return false}return true},buildings,obstacles,map,surface,wet,leave(){nature.atmosphere.value=0;scene.fog=null;nature.timeOfDay(hourSetting)},get dark(){return dark},get rainy(){return rain.visible}}
 }

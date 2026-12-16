@@ -85,7 +85,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
 
   let time=0,turn=0,speed=0,driving=false,cab=false,heading=.83,pan=0,pitch=0;
   let angle=0,tilt=0,night=false,equipped=-1,stowed=-1,cool=0,call=0,hudAt=0,sayUntil=0;
-  let flash=0,stepTime=0,active=false,boot=false;
+  let flash=0,stepTime=0,active=false,boot=false,restoredCar=false;
   const set=(selector,text)=>{const el=$(selector);if(el.textContent!==text)el.textContent=text};
   function say(message,delay=2.2){
     set('#fieldAlert',message);$('#fieldAlert').hidden=false;sayUntil=time+delay
@@ -116,8 +116,37 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   let closestLoot=null;
   const [chestTag,vanTag]=[$('#benchPin'),$('#vanPin')];
   let labR=1.28,vanObstacles=[],fixed=[];
+  function carFits(x,z,yaw,extra=0){
+    if(Math.hypot(x,z)>165)return false;
+    const sn=Math.sin(yaw),cs=Math.cos(yaw);
+    const radius=(ex.s.auto===6?1.39:ex.s.auto===4?1.17:1.12)+extra;
+    if(valley.touchesTree(x,z,sn,cs,radius,2.34+extra))return false;
+    for(let i=-2;i<=2;i++){
+      const u=x+sn*i*.68,v=z+cs*i*.68;
+      if(valley.blocked(u,v,radius,true)||ex.wall(u,v,radius))return false;
+      for(const f of fixed)if((f.x-u)**2+(f.z-v)**2<(radius+f.r)**2)return false
+    }
+    return true
+  }
+  function freeCar(manual=false){
+    if(!manual&&carFits(car.x,car.z,heading))return true;
+    // Prefer a nearby spot with space to drive away in either direction.
+    for(const margin of [.55,0])for(let ring=manual?4:1;ring<=24;ring++){
+      const radius=ring*.5;
+      for(let i=0;i<16;i++){
+        const angle=heading+pi*i/8;
+        const x=car.x+radius*Math.sin(angle),z=car.z+radius*Math.cos(angle);
+        if(!driving&&Math.hypot(x-player.x,z-player.z)<3)continue;
+        if(!carFits(x,z,heading,margin))continue;
+        car.set(x,0,z);momentum=heading;speed=turn=0;
+        van.root.rotation.y=heading;carBounds();movement.clear();
+        say('Машина на свободном месте');return true
+      }
+    }
+    return false
+  }
   function park(){
-    car.copy(garage);heading=1.68;turn=speed=0;van.root.rotation.y=heading;carBounds()
+    car.copy(garage);heading=momentum=1.68;turn=speed=0;van.root.rotation.y=heading;carBounds();freeCar()
   }
   function carBounds(){
     vanObstacles=[-1.11,0,1.11].map(d=>({x:car.x+Math.sin(heading)*d,z:car.z+Math.cos(heading)*d,r:1.13}))
@@ -129,7 +158,8 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     bench.position.set(w+1.275,0,Math.max(0,d-.61));
     garage.set(-w-2.85,0,-d-2.39);
     fixed=[{x:0,z:0,r:labR+.02},{x:bench.position.x,z:bench.position.z,r:1.03}];
-    if(!boot||distance(car,{x:.75,z:d+(canvas.clientWidth<canvas.clientHeight?4.7:2.99)})<2.8||distance(car,fixed[0])<labR+2.6)park();
+    if((!boot&&!restoredCar)||distance(car,{x:.75,z:d+(canvas.clientWidth<canvas.clientHeight?4.7:2.99)})<2.8||distance(car,fixed[0])<labR+2.6)park();
+    else if(!freeCar())park();
     boot=true;
     player.x=.75;player.z=d+(canvas.clientWidth<canvas.clientHeight?4.7:2.99);player.speed=0;
     angle=canvas.clientWidth<canvas.clientHeight?.088:.153;tilt=canvas.clientWidth<canvas.clientHeight?-.062:-.068;
@@ -272,6 +302,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   }
   let momentum=0;
   function drive(dt){
+    if(!carFits(car.x,car.z,heading)){if(!freeCar())park();return true}
     const cfg=ex.s,road=valley.surface(car.x,car.z),grip=(road===1?1.18:road===2?.82:.66)*(valley.rainy?.72:1)*(cfg.wheel===2&&!road?1.23:cfg.wheel===0&&road===1?1.12:1);
     const go=+movement.has('w')-movement.has('s'),steer=+movement.has('a')-movement.has('d');
     const brake=movement.has('space')||go*speed<0;
@@ -283,15 +314,30 @@ function createField({scene,camera,canvas,nature,movement,eye}){
     turn+=(steer*.58-turn)*Math.min(1,dt*6.4);
     if(ex.seat){speed=0;turn=0}
     if(Math.abs(speed)<.42)momentum=heading;
-    const last=heading,oldX=car.x,oldZ=car.z;
-    heading+=speed*dt*Math.tan(turn)*(ex.slide?1.85:1)/(2.41+Math.abs(speed)*.27);
-    momentum+=fieldAngle(heading-momentum)*Math.min(1,dt*grip*(ex.slide?1.24:9.5-cfg.balance));
-    car.x+=Math.sin(momentum)*speed*dt;car.z+=Math.cos(momentum)*speed*dt;carBounds();
-    if(Math.hypot(car.x,car.z)>165||vanObstacles.some(o=>ex.wall(o.x,o.z,1)||valley.blocked(o.x,o.z,1)||fixed.some(f=>distance(o,f)<o.r+f.r))){
+    const yaw=speed*dt*Math.tan(turn)*(ex.slide?1.85:1)/(2.41+Math.abs(speed)*.27);
+    momentum+=fieldAngle(heading+yaw-momentum)*Math.min(1,dt*grip*(ex.slide?1.24:9.5-cfg.balance));
+    const steps=Math.max(1,Math.ceil(Math.abs(speed*dt)/.18));
+    let contact=false;
+    for(let i=0;i<steps&&speed!==0;i++){
+      const dx=Math.sin(momentum)*speed*dt/steps,dz=Math.cos(momentum)*speed*dt/steps;
+      const x=car.x+dx,z=car.z+dz,next=heading+yaw/steps;
+      if(carFits(x,z,next)){car.x=x;car.z=z;heading=next;continue}
+      // A turn can swing the rear into a trunk even when reversing straight is safe.
+      if(next!==heading&&carFits(x,z,heading)){car.x=x;car.z=z;momentum=heading;continue}
+      const slideX=Math.abs(dx)>.12*Math.abs(speed*dt/steps)&&carFits(x,car.z,heading);
+      const slideZ=Math.abs(dz)>.12*Math.abs(speed*dt/steps)&&carFits(car.x,z,heading);
+      if(slideX||slideZ){
+        if(slideX&&(!slideZ||Math.abs(dx)>Math.abs(dz)))car.x=x;
+        else car.z=z;
+        if(carFits(car.x,car.z,next))heading=next;
+        contact=true;continue
+      }
       if(Math.abs(speed)>3)cfg.damage=Math.min(100,cfg.damage+Math.abs(speed)*(cfg.cage?.5:1));
-      car.x=oldX;car.z=oldZ;heading=last;speed=0;carBounds();
-      if(time>sayUntil)say(Math.hypot(car.x,car.z)>162?'Край поля · Развернитесь':'Препятствие · Смените направление',1.8)
+      speed=turn=0;momentum=heading;
+      if(time>sayUntil)say('Препятствие · Назад или карта → Вытолкнуть машину',2)
     }
+    if(contact)speed*=Math.exp(-dt*3);
+    carBounds();
     van.root.rotation.y=heading;
     call-=dt;
     if(call<=0){ex.foes.noise(car.x,car.z,12+Math.abs(speed)*2);wild.sound(car.x,car.z,'engine',8.5+Math.abs(speed)*1.39);call=.4}
@@ -504,7 +550,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
       const range=Math.round(Math.min(...wild.all.filter(a=>a.kind===i&&a.life==='roaming').map(a=>distance(driving?car:player,a))));
       return '<div><strong>'+(i+1)+'. '+s.name+'</strong><b>'+(Number.isFinite(range)?range+' м':'—')+' · '+trophies[i]+' ✓</b><small>'+s.habit+'</small></div>'
     }).join('');
-    showDialog('Карта и журнал трофеев','<div class="fieldBook"><div><canvas id="bigMap" width="640" height="640"></canvas><div class="mapKey">■ Стол　 <b>■ Авто　◆ Добыча</b>　● Звери<br>Фиолетовый ромб — препарат · Зелёный квадрат — припасы · Красная точка — заражённый</div><button id="recallVan" class="active">Вернуть машину к столу</button><button id="newHunt">Начать новую охоту</button></div><section>'+list+'</section></div>');
+    showDialog('Карта и журнал трофеев','<div class="fieldBook"><div><canvas id="bigMap" width="640" height="640"></canvas><div class="mapKey">■ Стол　 <b>■ Авто　◆ Добыча</b>　● Звери<br>Фиолетовый ромб — препарат · Зелёный квадрат — припасы · Красная точка — заражённый</div><button id="freeVan">Вытолкнуть машину</button><button id="recallVan" class="active">Вернуть машину к столу</button><button id="newHunt">Начать новую охоту</button></div><section>'+list+'</section></div>');
     drawMap($('#bigMap'),true);
     $('#newHunt').onclick=()=>{
       showDialog('Начать новую охоту?', '<p>Звери вернутся на поле, а счётчик трофеев обнулится. Электрическая цепь сохранится.</p><div class="actions"><button id="keepHunt">Отмена</button><button id="resetHunt" class="primary">Начать</button></div>');
@@ -515,6 +561,10 @@ function createField({scene,camera,canvas,nature,movement,eye}){
         for(const a of wild.all)pose(a);
         modal.close();updateHud();say('Новая охота · В поле 19 животных')
       }
+    };
+    $('#freeVan').onclick=()=>{
+      if(!freeCar(true)){say('Нет места рядом · Верните машину к столу');modal.close();return}
+      ex.save?.();modal.close()
     };
     $('#recallVan').onclick=()=>{park();if(driving){pan=pitch=0;cab=false}if(distance(player,car)<3)setCamp();modal.close();say('Машина у лаборатории')}
   }
@@ -533,7 +583,7 @@ function createField({scene,camera,canvas,nature,movement,eye}){
   const ex=expedition({garagePoint:garage,get home(){return {x:.75,z:nature.bounds[1]/10+(canvas.clientWidth<canvas.clientHeight?4.7:2.99)}},root,scene,camera,hand,bench,van,nature,player,car,movement,valley,say,wild,sound,ammo,trophies,seenKit,items3d:items,updateHud,kitMenu,board,park,fire,aim,sight,
     get driving(){return driving},get cab(){return cab},get heading(){return heading},get speed(){return speed},get angle(){return angle},get equipped(){return equipped},
     equip(i){stowed=equipped=i;cool=0;updateHud()},
-    moveCar(x,z,yaw){car.set(x,0,z);heading=momentum=yaw;van.root.rotation.y=yaw;carBounds()},
+    moveCar(x,z,yaw){restoredCar=true;car.set(x,0,z);heading=momentum=yaw;van.root.rotation.y=yaw;carBounds();if(boot&&!freeCar())park()},
     respawn(){driving=false;speed=0;setCamp();updateHud()}
   });
   lootPin.onclick=takeTrophy;
